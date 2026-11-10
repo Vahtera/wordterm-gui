@@ -42,6 +42,8 @@ class _ProjectScreenState extends State<ProjectScreen> {
   bool _isLoadingScene = false;
   bool _sceneFileMissing = false;
   bool _focusMode = false;
+  bool _mobileShowingReader = false;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late final FocusNode _navigatorFocusNode = FocusNode(
     debugLabel: 'Wordterm navigator pane',
   );
@@ -184,6 +186,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
         _wordCounts = wordCounts;
         _selectedChapterIndex = location?.chapterIndex;
         _selectedSceneIndex = location?.sceneIndex;
+        _mobileShowingReader = false;
         _sceneText = sceneText;
         _sceneFileMissing = sceneFileMissing;
         _isLoadingScene = false;
@@ -350,90 +353,152 @@ class _ProjectScreenState extends State<ProjectScreen> {
             ? p.basename(_projectFolder!)
             : project.name;
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.f11): _toggleFocusMode,
-        const SingleActivator(LogicalKeyboardKey.f3): _togglePaneFocus,
-      },
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          appBar: _focusMode
-              ? null
-              : AppBar(
-                  title: Text(title),
-                  actions: [
-                    IconButton(
-                      tooltip: 'Reading preferences',
-                      onPressed: _showReaderSettings,
-                      icon: const Icon(Icons.tune),
-                    ),
-                    if (project != null)
-                      IconButton(
-                        tooltip: 'Focus mode (F11)',
-                        onPressed: _toggleFocusMode,
-                        icon: const Icon(Icons.center_focus_strong_outlined),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isPhone = constraints.maxWidth < 600;
+        final isPortraitTablet =
+            constraints.maxWidth >= 600 && constraints.maxWidth < 900;
+
+        void selectScene(int chapterIndex, int sceneIndex) {
+          unawaited(_selectScene(chapterIndex, sceneIndex));
+          if (isPhone) {
+            setState(() => _mobileShowingReader = true);
+          }
+          if (isPortraitTablet) {
+            _scaffoldKey.currentState?.closeDrawer();
+          }
+        }
+
+        Widget navigator() => _ProjectNavigator(
+              project: project!,
+              selectedChapterIndex: selectedChapter,
+              selectedSceneIndex: selectedScene,
+              onSelectScene: selectScene,
+            );
+
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.f11): _toggleFocusMode,
+            const SingleActivator(LogicalKeyboardKey.f3): _togglePaneFocus,
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              key: _scaffoldKey,
+              drawer: project != null && isPortraitTablet && !_focusMode
+                  ? Drawer(width: 320, child: navigator())
+                  : null,
+              appBar: _focusMode
+                  ? null
+                  : AppBar(
+                      leading: project != null &&
+                              isPhone &&
+                              _mobileShowingReader
+                          ? BackButton(
+                              onPressed: () =>
+                                  setState(() => _mobileShowingReader = false),
+                            )
+                          : project != null && isPortraitTablet
+                              ? Builder(
+                                  builder: (context) => IconButton(
+                                    tooltip: 'Open contents',
+                                    onPressed: () =>
+                                        Scaffold.of(context).openDrawer(),
+                                    icon: const Icon(Icons.menu),
+                                  ),
+                                )
+                              : null,
+                      title: Text(
+                        isPhone && _mobileShowingReader && project != null
+                            ? _selectedSceneName(project) ?? title
+                            : title,
                       ),
-                    IconButton(
-                      tooltip: 'Open project',
-                      onPressed: _isLoading ? null : _chooseProjectFolder,
-                      icon: const Icon(Icons.folder_open_outlined),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                ),
-          body: _isLoading && project == null
-              ? const Center(child: CircularProgressIndicator())
-              : project == null
-                  ? _ProjectWelcome(
-                      recentProjects: _recentProjects,
-                      errorMessage: _errorMessage,
-                      onOpenProject: _chooseProjectFolder,
-                      onOpenRecent: _loadProject,
-                    )
-                  : _focusMode
-                      ? Stack(
-                          children: [
-                            Positioned.fill(
-                              child: _buildReader(project, focusMode: true),
-                            ),
-                            Positioned(
-                              top: 8,
-                              right: 8,
-                              child: IconButton.filledTonal(
-                                tooltip: 'Exit focus mode (F11)',
-                                onPressed: _toggleFocusMode,
-                                icon: const Icon(Icons.close_fullscreen),
-                              ),
-                            ),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Focus(
-                              focusNode: _navigatorFocusNode,
-                              child: SizedBox(
-                                width: 280,
-                                child: _ProjectNavigator(
-                                  project: project,
-                                  selectedChapterIndex: selectedChapter,
-                                  selectedSceneIndex: selectedScene,
-                                  onSelectScene: _selectScene,
-                                ),
-                              ),
-                            ),
-                            const VerticalDivider(width: 1),
-                            Expanded(
-                              child: Focus(
-                                focusNode: _readerFocusNode,
-                                child: _buildReader(project, focusMode: false),
-                              ),
-                            ),
-                          ],
+                      actions: [
+                        IconButton(
+                          tooltip: 'Reading preferences',
+                          onPressed: _showReaderSettings,
+                          icon: const Icon(Icons.tune),
                         ),
-        ),
-      ),
+                        if (project != null)
+                          IconButton(
+                            tooltip: 'Focus mode (F11)',
+                            onPressed: _toggleFocusMode,
+                            icon:
+                                const Icon(Icons.center_focus_strong_outlined),
+                          ),
+                        IconButton(
+                          tooltip: 'Open project',
+                          onPressed: _isLoading ? null : _chooseProjectFolder,
+                          icon: const Icon(Icons.folder_open_outlined),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ),
+              body: _isLoading && project == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : project == null
+                      ? _ProjectWelcome(
+                          recentProjects: _recentProjects,
+                          errorMessage: _errorMessage,
+                          onOpenProject: _chooseProjectFolder,
+                          onOpenRecent: _loadProject,
+                        )
+                      : _focusMode
+                          ? Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: _buildReader(project, focusMode: true),
+                                ),
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  child: IconButton.filledTonal(
+                                    tooltip: 'Exit focus mode (F11)',
+                                    onPressed: _toggleFocusMode,
+                                    icon: const Icon(Icons.close_fullscreen),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : isPhone
+                              ? _mobileShowingReader
+                                  ? _buildReader(project, focusMode: false)
+                                  : navigator()
+                              : isPortraitTablet
+                                  ? _buildReader(project, focusMode: false)
+                                  : Row(
+                                      children: [
+                                        Focus(
+                                          focusNode: _navigatorFocusNode,
+                                          child: SizedBox(
+                                            width: 280,
+                                            child: navigator(),
+                                          ),
+                                        ),
+                                        const VerticalDivider(width: 1),
+                                        Expanded(
+                                          child: Focus(
+                                            focusNode: _readerFocusNode,
+                                            child: _buildReader(
+                                              project,
+                                              focusMode: false,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+            ),
+          ),
+        );
+      },
     );
+  }
+
+  String? _selectedSceneName(Project project) {
+    final chapterIndex = _selectedChapterIndex;
+    final sceneIndex = _selectedSceneIndex;
+    if (chapterIndex == null || sceneIndex == null) return null;
+    return project.chapters[chapterIndex].scenes[sceneIndex].name;
   }
 }
 

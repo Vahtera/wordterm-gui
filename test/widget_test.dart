@@ -20,6 +20,7 @@ void main() {
   });
 
   testWidgets('opens and navigates scenes in project order', (tester) async {
+    _setViewport(tester, const Size(1280, 800));
     await tester.pumpWidget(
       WordtermGuiApp(
         projectSource: _MemoryProjectSource(),
@@ -68,6 +69,7 @@ void main() {
   testWidgets('supports focus mode and live appearance changes', (
     tester,
   ) async {
+    _setViewport(tester, const Size(1280, 800));
     await tester.pumpWidget(
       WordtermGuiApp(
         projectSource: _MemoryProjectSource(),
@@ -107,6 +109,63 @@ void main() {
       app.darkTheme!.colorScheme.surfaceContainerLow,
     );
   });
+
+  testWidgets('uses separate Navigator and Reader screens on phones', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(390, 844));
+    await tester.pumpWidget(
+      WordtermGuiApp(
+        projectSource: _MemoryProjectSource(),
+        folderPicker: () async => '/example',
+      ),
+    );
+    await _pumpUntilVisible(tester, find.text('Open project'));
+    await tester.tap(find.text('Open project'));
+    await _pumpUntilVisible(tester, find.text('CONTENTS'));
+
+    expect(find.text('TÖTTÖRÖÖ'), findsNothing);
+    await tester.tap(find.text('Scene1'));
+    await _pumpUntilVisible(tester, find.text('TÖTTÖRÖÖ'));
+    expect(find.text('CONTENTS'), findsNothing);
+    expect(find.byType(BackButton), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    expect(find.text('CONTENTS'), findsOneWidget);
+  });
+
+  testWidgets('uses a Navigator drawer on portrait tablets', (tester) async {
+    _setViewport(tester, const Size(768, 1024));
+    await tester.pumpWidget(
+      WordtermGuiApp(
+        projectSource: _MemoryProjectSource(),
+        folderPicker: () async => '/example',
+      ),
+    );
+    await _pumpUntilVisible(tester, find.text('Open project'));
+    await tester.tap(find.text('Open project'));
+    await _pumpUntilVisible(tester, find.text('TÖTTÖRÖÖ'));
+
+    expect(find.text('CONTENTS'), findsNothing);
+    await tester.tap(find.byTooltip('Open contents'));
+    await tester.pumpAndSettle();
+    expect(find.text('CONTENTS'), findsOneWidget);
+
+    await tester.tap(find.text('Chapter II'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('scene-1-0')));
+    await _pumpUntilVisible(tester, find.text('mapped text'));
+    await tester.pumpAndSettle();
+    expect(find.text('CONTENTS'), findsNothing);
+  });
+}
+
+void _setViewport(WidgetTester tester, Size size) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
 }
 
 Future<void> _pumpUntilVisible(WidgetTester tester, Finder finder) async {
