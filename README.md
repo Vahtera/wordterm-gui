@@ -18,4 +18,4 @@ flutter analyze
 flutter test
 ```
 
-The current Linux milestone opens a project folder read-only, follows the JSON chapter and scene order, and displays scene text with scene, chapter, and project word counts. Missing scene files appear empty with a warning. Recent folders and the last scene are stored in app preferences, never in the project.
+The current Linux milestone opens a project folder read-only, follows the JSON chapter and scene order, and displays scene text with scene, chapter, and project word counts. Missing scene files appear empty with a warning. Recent folders, the last scene, theme mode, and reader preferences are stored in app settings, never in the project. Reader preferences include serif/monospace type, text size, word wrap, and focus mode (F11); F3 switches keyboard focus between panes.

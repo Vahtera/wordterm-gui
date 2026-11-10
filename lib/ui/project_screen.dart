@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/project.dart';
 import '../settings/app_settings.dart';
 import '../storage/io_project_source.dart';
 import '../storage/project_source.dart';
+import 'reader_settings_dialog.dart';
 
 class ProjectScreen extends StatefulWidget {
   const ProjectScreen({
@@ -15,11 +17,13 @@ class ProjectScreen extends StatefulWidget {
     required this.folderPicker,
     super.key,
     this.settings,
+    this.onPreferencesChanged,
   });
 
   final ProjectSource source;
   final Future<String?> Function() folderPicker;
   final AppSettings? settings;
+  final VoidCallback? onPreferencesChanged;
 
   @override
   State<ProjectScreen> createState() => _ProjectScreenState();
@@ -37,6 +41,13 @@ class _ProjectScreenState extends State<ProjectScreen> {
   bool _isLoading = false;
   bool _isLoadingScene = false;
   bool _sceneFileMissing = false;
+  bool _focusMode = false;
+  late final FocusNode _navigatorFocusNode = FocusNode(
+    debugLabel: 'Wordterm navigator pane',
+  );
+  late final FocusNode _readerFocusNode = FocusNode(
+    debugLabel: 'Wordterm reader pane',
+  );
   late final Future<AppSettings> _settingsFuture;
   AppSettings? _settings;
 
@@ -62,6 +73,56 @@ class _ProjectScreenState extends State<ProjectScreen> {
 
   Future<AppSettings> _getSettings() async {
     return _settings ??= await _settingsFuture;
+  }
+
+  @override
+  void dispose() {
+    _navigatorFocusNode.dispose();
+    _readerFocusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _showReaderSettings() async {
+    final settings = await _getSettings();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => ReaderSettingsDialog(
+        settings: settings,
+        onChanged: () => widget.onPreferencesChanged?.call(),
+      ),
+    );
+  }
+
+  void _toggleFocusMode() {
+    if (_project != null) {
+      setState(() => _focusMode = !_focusMode);
+    }
+  }
+
+  void _togglePaneFocus() {
+    if (_project == null || _focusMode) return;
+    final focusNode =
+        _readerFocusNode.hasFocus ? _navigatorFocusNode : _readerFocusNode;
+    focusNode.requestFocus();
+  }
+
+  Widget _buildReader(Project project, {required bool focusMode}) {
+    final settings = _settings;
+    return _ReaderPane(
+      project: project,
+      selectedChapterIndex: _selectedChapterIndex,
+      selectedSceneIndex: _selectedSceneIndex,
+      sceneText: _sceneText,
+      sceneMissing: _sceneFileMissing,
+      isLoading: _isLoadingScene,
+      wordCounts: _wordCounts,
+      errorMessage: _errorMessage,
+      fontSize: settings?.readerFontSize ?? 18,
+      typeface: settings?.readerTypeface ?? ReaderTypeface.serif,
+      wordWrap: settings?.wordWrap ?? true,
+      showStatusLine: !focusMode,
+    );
   }
 
   Future<void> _chooseProjectFolder() async {
@@ -289,53 +350,89 @@ class _ProjectScreenState extends State<ProjectScreen> {
             ? p.basename(_projectFolder!)
             : project.name;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        actions: [
-          IconButton(
-            tooltip: 'Open project',
-            onPressed: _isLoading ? null : _chooseProjectFolder,
-            icon: const Icon(Icons.folder_open_outlined),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: _isLoading && project == null
-          ? const Center(child: CircularProgressIndicator())
-          : project == null
-              ? _ProjectWelcome(
-                  recentProjects: _recentProjects,
-                  errorMessage: _errorMessage,
-                  onOpenProject: _chooseProjectFolder,
-                  onOpenRecent: _loadProject,
-                )
-              : Row(
-                  children: [
-                    SizedBox(
-                      width: 280,
-                      child: _ProjectNavigator(
-                        project: project,
-                        selectedChapterIndex: selectedChapter,
-                        selectedSceneIndex: selectedScene,
-                        onSelectScene: _selectScene,
-                      ),
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.f11): _toggleFocusMode,
+        const SingleActivator(LogicalKeyboardKey.f3): _togglePaneFocus,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: _focusMode
+              ? null
+              : AppBar(
+                  title: Text(title),
+                  actions: [
+                    IconButton(
+                      tooltip: 'Reading preferences',
+                      onPressed: _showReaderSettings,
+                      icon: const Icon(Icons.tune),
                     ),
-                    const VerticalDivider(width: 1),
-                    Expanded(
-                      child: _ReaderPane(
-                        project: project,
-                        selectedChapterIndex: selectedChapter,
-                        selectedSceneIndex: selectedScene,
-                        sceneText: _sceneText,
-                        sceneMissing: _sceneFileMissing,
-                        isLoading: _isLoadingScene,
-                        wordCounts: _wordCounts,
-                        errorMessage: _errorMessage,
+                    if (project != null)
+                      IconButton(
+                        tooltip: 'Focus mode (F11)',
+                        onPressed: _toggleFocusMode,
+                        icon: const Icon(Icons.center_focus_strong_outlined),
                       ),
+                    IconButton(
+                      tooltip: 'Open project',
+                      onPressed: _isLoading ? null : _chooseProjectFolder,
+                      icon: const Icon(Icons.folder_open_outlined),
                     ),
+                    const SizedBox(width: 8),
                   ],
                 ),
+          body: _isLoading && project == null
+              ? const Center(child: CircularProgressIndicator())
+              : project == null
+                  ? _ProjectWelcome(
+                      recentProjects: _recentProjects,
+                      errorMessage: _errorMessage,
+                      onOpenProject: _chooseProjectFolder,
+                      onOpenRecent: _loadProject,
+                    )
+                  : _focusMode
+                      ? Stack(
+                          children: [
+                            Positioned.fill(
+                              child: _buildReader(project, focusMode: true),
+                            ),
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: IconButton.filledTonal(
+                                tooltip: 'Exit focus mode (F11)',
+                                onPressed: _toggleFocusMode,
+                                icon: const Icon(Icons.close_fullscreen),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Focus(
+                              focusNode: _navigatorFocusNode,
+                              child: SizedBox(
+                                width: 280,
+                                child: _ProjectNavigator(
+                                  project: project,
+                                  selectedChapterIndex: selectedChapter,
+                                  selectedSceneIndex: selectedScene,
+                                  onSelectScene: _selectScene,
+                                ),
+                              ),
+                            ),
+                            const VerticalDivider(width: 1),
+                            Expanded(
+                              child: Focus(
+                                focusNode: _readerFocusNode,
+                                child: _buildReader(project, focusMode: false),
+                              ),
+                            ),
+                          ],
+                        ),
+        ),
+      ),
     );
   }
 }
@@ -422,7 +519,7 @@ class _ProjectNavigator extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: const Color(0xFFF0F1ED),
+      color: theme.colorScheme.surfaceContainerLow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -478,6 +575,10 @@ class _ReaderPane extends StatelessWidget {
     required this.sceneMissing,
     required this.isLoading,
     required this.wordCounts,
+    required this.fontSize,
+    required this.typeface,
+    required this.wordWrap,
+    required this.showStatusLine,
     this.errorMessage,
   });
 
@@ -488,6 +589,10 @@ class _ReaderPane extends StatelessWidget {
   final bool sceneMissing;
   final bool isLoading;
   final List<List<int>> wordCounts;
+  final double fontSize;
+  final ReaderTypeface typeface;
+  final bool wordWrap;
+  final bool showStatusLine;
   final String? errorMessage;
 
   @override
@@ -527,36 +632,46 @@ class _ReaderPane extends StatelessWidget {
               : scene == null
                   ? const Center(child: Text('This project has no scenes.'))
                   : SingleChildScrollView(
+                      scrollDirection:
+                          wordWrap ? Axis.vertical : Axis.horizontal,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 32,
                         vertical: 36,
                       ),
                       child: Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 760),
-                          child: SelectableText(
-                            sceneText,
-                            style: const TextStyle(
-                              fontFamily: 'serif',
-                              fontSize: 18,
-                              height: 1.65,
+                          constraints: BoxConstraints(
+                            maxWidth: wordWrap ? 760 : double.infinity,
+                          ),
+                          child: SelectionArea(
+                            child: Text(
+                              sceneText,
+                              softWrap: wordWrap,
+                              style: TextStyle(
+                                fontFamily: typeface == ReaderTypeface.serif
+                                    ? 'serif'
+                                    : 'monospace',
+                                fontSize: fontSize,
+                                height: 1.65,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
         ),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          color: const Color(0xFFE9EAE5),
-          child: Text(
-            'Scene: $sceneWords words  |  '
-            'Chapter: $chapterWords words  |  '
-            'Project: $projectWords words',
-            style: Theme.of(context).textTheme.labelMedium,
+        if (showStatusLine)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: Text(
+              'Scene: $sceneWords words  |  '
+              'Chapter: $chapterWords words  |  '
+              'Project: $projectWords words',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
           ),
-        ),
       ],
     );
   }

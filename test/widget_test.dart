@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wordterm_gui/main.dart';
@@ -11,6 +12,7 @@ void main() {
 
   testWidgets('offers project opening and recent projects', (tester) async {
     await tester.pumpWidget(const WordtermGuiApp());
+    await _pumpUntilVisible(tester, find.text('Open project'));
 
     expect(find.text('Open project'), findsOneWidget);
     expect(find.text('Recent projects'), findsOneWidget);
@@ -24,6 +26,7 @@ void main() {
         folderPicker: () async => '/example',
       ),
     );
+    await _pumpUntilVisible(tester, find.text('Open project'));
 
     await tester.tap(find.text('Open project'));
     await _pumpUntilVisible(tester, find.text('one two'));
@@ -53,6 +56,49 @@ void main() {
     expect(
       find.text('Scene: 0 words  |  Chapter: 6 words  |  Project: 8 words'),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('supports focus mode and live appearance changes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      WordtermGuiApp(
+        projectSource: _MemoryProjectSource(),
+        folderPicker: () async => '/example',
+      ),
+    );
+    await _pumpUntilVisible(tester, find.text('Open project'));
+    await tester.tap(find.text('Open project'));
+    await _pumpUntilVisible(tester, find.text('one two'));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+    await tester.pump();
+    expect(find.text('CONTENTS'), findsNothing);
+    expect(find.text('Scene: 2 words'), findsNothing);
+    expect(find.byTooltip('Exit focus mode (F11)'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Exit focus mode (F11)'));
+    await tester.pump();
+    expect(find.text('CONTENTS'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Reading preferences'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reading preferences'), findsOneWidget);
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.themeMode, ThemeMode.dark);
+    final navigatorSurface = tester
+        .widgetList<Material>(find.byType(Material))
+        .firstWhere(
+          (material) =>
+              material.color == app.darkTheme!.colorScheme.surfaceContainerLow,
+        );
+    expect(
+      navigatorSurface.color,
+      app.darkTheme!.colorScheme.surfaceContainerLow,
     );
   });
 }

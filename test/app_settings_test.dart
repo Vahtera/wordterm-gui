@@ -28,4 +28,22 @@ void main() {
     expect(settings.lastOpenedScene('/projects/one')?.scene, 'Test');
     expect(settings.lastOpenedScene('/projects/two'), isNull);
   });
+
+  test('stores appearance and reader preferences in app settings', () async {
+    final settings = await AppSettings.load();
+    expect(settings.appearance, AppAppearance.system);
+    expect(settings.readerTypeface, ReaderTypeface.serif);
+    expect(settings.readerFontSize, 18);
+    expect(settings.wordWrap, isTrue);
+
+    await settings.setAppearance(AppAppearance.dark);
+    await settings.setReaderTypeface(ReaderTypeface.monospace);
+    await settings.setReaderFontSize(24);
+    await settings.setWordWrap(false);
+
+    expect(settings.appearance, AppAppearance.dark);
+    expect(settings.readerTypeface, ReaderTypeface.monospace);
+    expect(settings.readerFontSize, 24);
+    expect(settings.wordWrap, isFalse);
+  });
 }
