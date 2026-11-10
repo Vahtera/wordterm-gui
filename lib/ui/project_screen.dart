@@ -649,8 +649,12 @@ class _ReaderPane extends StatelessWidget {
                               softWrap: wordWrap,
                               style: TextStyle(
                                 fontFamily: typeface == ReaderTypeface.serif
-                                    ? 'serif'
+                                    ? 'Noto Serif'
                                     : 'monospace',
+                                fontFamilyFallback:
+                                    typeface == ReaderTypeface.serif
+                                        ? const ['serif']
+                                        : const ['monospace'],
                                 fontSize: fontSize,
                                 height: 1.65,
                               ),

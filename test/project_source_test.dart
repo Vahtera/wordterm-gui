@@ -66,6 +66,13 @@ void main() {
 
       expect(await source.readFileAsText(file.path), 'h\u00e9\nline');
     });
+
+    test('preserves Nordic characters from Wordterm UTF-8 scenes', () async {
+      final file = File(p.join(tempDirectory.path, 'nordic.txt'));
+      await file.writeAsString('TÖTTÖRÖÖ');
+
+      expect(await source.readFileAsText(file.path), 'TÖTTÖRÖÖ');
+    });
   });
 
   group('resolveSceneFilePath', () {

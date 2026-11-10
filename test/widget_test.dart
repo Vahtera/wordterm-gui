@@ -29,11 +29,17 @@ void main() {
     await _pumpUntilVisible(tester, find.text('Open project'));
 
     await tester.tap(find.text('Open project'));
-    await _pumpUntilVisible(tester, find.text('one two'));
+    await _pumpUntilVisible(tester, find.text('TÖTTÖRÖÖ'));
 
     expect(find.text('Example'), findsOneWidget);
     expect(
-      find.text('Scene: 2 words  |  Chapter: 2 words  |  Project: 8 words'),
+      find.text('TÖTTÖRÖÖ'),
+      findsOneWidget,
+    );
+    final readerText = tester.widget<Text>(find.text('TÖTTÖRÖÖ'));
+    expect(readerText.style?.fontFamily, 'Noto Serif');
+    expect(
+      find.text('Scene: 1 words  |  Chapter: 1 words  |  Project: 7 words'),
       findsOneWidget,
     );
 
@@ -43,7 +49,7 @@ void main() {
     await _pumpUntilVisible(tester, find.text('mapped text'));
 
     expect(
-      find.text('Scene: 2 words  |  Chapter: 6 words  |  Project: 8 words'),
+      find.text('Scene: 2 words  |  Chapter: 6 words  |  Project: 7 words'),
       findsOneWidget,
     );
 
@@ -54,7 +60,7 @@ void main() {
           'Scene file is missing or unavailable; showing an empty scene.'),
     );
     expect(
-      find.text('Scene: 0 words  |  Chapter: 6 words  |  Project: 8 words'),
+      find.text('Scene: 0 words  |  Chapter: 6 words  |  Project: 7 words'),
       findsOneWidget,
     );
   });
@@ -70,7 +76,7 @@ void main() {
     );
     await _pumpUntilVisible(tester, find.text('Open project'));
     await tester.tap(find.text('Open project'));
-    await _pumpUntilVisible(tester, find.text('one two'));
+    await _pumpUntilVisible(tester, find.text('TÖTTÖRÖÖ'));
 
     await tester.sendKeyEvent(LogicalKeyboardKey.f11);
     await tester.pump();
@@ -127,7 +133,7 @@ class _MemoryProjectSource implements ProjectSource {
   ]
 }
 ''',
-    '/example/Chapter1/Scene1.txt': 'one two',
+    '/example/Chapter1/Scene1.txt': 'TÖTTÖRÖÖ',
     '/example/Chapter II/Test_2.txt': 'mapped text',
     '/example/Chapter II/Test2.txt': 'another scene has three',
   };
