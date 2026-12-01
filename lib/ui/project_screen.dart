@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/project.dart';
+import '../models/word_count.dart';
 import '../settings/app_settings.dart';
-import '../storage/io_project_source.dart';
+import '../settings/wordterm_theme.dart';
 import '../storage/project_source.dart';
+import '../settings/wordterm_config.dart';
 import 'reader_settings_dialog.dart';
 
 class ProjectScreen extends StatefulWidget {
@@ -18,12 +21,18 @@ class ProjectScreen extends StatefulWidget {
     super.key,
     this.settings,
     this.onPreferencesChanged,
+    this.wordtermConfig = const WordtermConfig(),
+    this.themeWarnings = const [],
+    this.themeConfLoader,
   });
 
   final ProjectSource source;
   final Future<String?> Function() folderPicker;
   final AppSettings? settings;
   final VoidCallback? onPreferencesChanged;
+  final WordtermConfig wordtermConfig;
+  final List<String> themeWarnings;
+  final Future<String?> Function()? themeConfLoader;
 
   @override
   State<ProjectScreen> createState() => _ProjectScreenState();
@@ -43,6 +52,9 @@ class _ProjectScreenState extends State<ProjectScreen> {
   bool _sceneFileMissing = false;
   bool _focusMode = false;
   bool _mobileShowingReader = false;
+  double _navigatorWidth = 280;
+  int? _navigatorCursorChapter;
+  int? _navigatorCursorScene;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late final FocusNode _navigatorFocusNode = FocusNode(
     debugLabel: 'Wordterm navigator pane',
@@ -70,7 +82,11 @@ class _ProjectScreenState extends State<ProjectScreen> {
     setState(() {
       _settings = settings;
       _recentProjects = settings.recentProjects;
+      _navigatorWidth = settings.navigatorWidth;
     });
+    if (settings.reopenLastProject && settings.recentProjects.isNotEmpty) {
+      unawaited(_loadProject(settings.recentProjects.first));
+    }
   }
 
   Future<AppSettings> _getSettings() async {
@@ -92,8 +108,30 @@ class _ProjectScreenState extends State<ProjectScreen> {
       builder: (context) => ReaderSettingsDialog(
         settings: settings,
         onChanged: () => widget.onPreferencesChanged?.call(),
+        onImportTheme: _importThemeConf,
+        wordtermConfig: widget.wordtermConfig,
+        themeWarnings: widget.themeWarnings,
       ),
     );
+  }
+
+  Future<void> _importThemeConf() async {
+    final text = await widget.themeConfLoader?.call() ?? await _pickThemeConf();
+    if (text == null) return;
+    final settings = await _getSettings();
+    await settings.setImportedThemeConf(text);
+    await settings.setThemeId('user');
+    if (!mounted) return;
+    widget.onPreferencesChanged?.call();
+  }
+
+  Future<String?> _pickThemeConf() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'Theme configuration', extensions: ['conf', 'toml']),
+      ],
+    );
+    return file?.readAsString();
   }
 
   void _toggleFocusMode() {
@@ -105,8 +143,73 @@ class _ProjectScreenState extends State<ProjectScreen> {
   void _togglePaneFocus() {
     if (_project == null || _focusMode) return;
     final focusNode =
-        _readerFocusNode.hasFocus ? _navigatorFocusNode : _readerFocusNode;
+        _navigatorFocusNode.hasFocus ? _readerFocusNode : _navigatorFocusNode;
     focusNode.requestFocus();
+  }
+
+  KeyEventResult _handleNavigatorKey(FocusNode node, KeyEvent event) {
+    final project = _project;
+    if (event is! KeyDownEvent || project == null) {
+      return KeyEventResult.ignored;
+    }
+    final locations = <({int chapterIndex, int sceneIndex})>[];
+    for (var chapterIndex = 0;
+        chapterIndex < project.chapters.length;
+        chapterIndex++) {
+      for (var sceneIndex = 0;
+          sceneIndex < project.chapters[chapterIndex].scenes.length;
+          sceneIndex++) {
+        locations.add((chapterIndex: chapterIndex, sceneIndex: sceneIndex));
+      }
+    }
+    if (locations.isEmpty) return KeyEventResult.ignored;
+
+    var cursor = locations.indexWhere(
+      (location) =>
+          location.chapterIndex == _navigatorCursorChapter &&
+          location.sceneIndex == _navigatorCursorScene,
+    );
+    if (cursor < 0) cursor = 0;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter) {
+      final location = locations[cursor];
+      unawaited(_selectScene(location.chapterIndex, location.sceneIndex));
+      return KeyEventResult.handled;
+    }
+
+    var next = cursor;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      next = (cursor + 1).clamp(0, locations.length - 1);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      next = (cursor - 1).clamp(0, locations.length - 1);
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      final chapter = locations[cursor].chapterIndex;
+      next =
+          locations.indexWhere((location) => location.chapterIndex > chapter);
+      if (next < 0) return KeyEventResult.handled;
+    } else if (key == LogicalKeyboardKey.arrowLeft) {
+      final chapter = locations[cursor].chapterIndex;
+      var previousChapter = -1;
+      for (final location in locations) {
+        if (location.chapterIndex < chapter &&
+            location.chapterIndex > previousChapter) {
+          previousChapter = location.chapterIndex;
+        }
+      }
+      if (previousChapter < 0) return KeyEventResult.handled;
+      next = locations.indexWhere(
+        (location) => location.chapterIndex == previousChapter,
+      );
+    } else {
+      return KeyEventResult.ignored;
+    }
+
+    final location = locations[next];
+    setState(() {
+      _navigatorCursorChapter = location.chapterIndex;
+      _navigatorCursorScene = location.sceneIndex;
+    });
+    return KeyEventResult.handled;
   }
 
   Widget _buildReader(Project project, {required bool focusMode}) {
@@ -124,6 +227,8 @@ class _ProjectScreenState extends State<ProjectScreen> {
       typeface: settings?.readerTypeface ?? ReaderTypeface.serif,
       wordWrap: settings?.wordWrap ?? true,
       showStatusLine: !focusMode,
+      themeWarnings: widget.themeWarnings,
+      configWarning: widget.wordtermConfig.warning,
     );
   }
 
@@ -186,6 +291,8 @@ class _ProjectScreenState extends State<ProjectScreen> {
         _wordCounts = wordCounts;
         _selectedChapterIndex = location?.chapterIndex;
         _selectedSceneIndex = location?.sceneIndex;
+        _navigatorCursorChapter = location?.chapterIndex;
+        _navigatorCursorScene = location?.sceneIndex;
         _mobileShowingReader = false;
         _sceneText = sceneText;
         _sceneFileMissing = sceneFileMissing;
@@ -204,6 +311,9 @@ class _ProjectScreenState extends State<ProjectScreen> {
     if (error is ProjectMetadataException) {
       return error.message;
     }
+    if (error is ProjectSourceException) {
+      return 'Project file is unavailable: ${error.message}';
+    }
     if (error is FormatException) {
       return 'Could not read the project metadata: ${error.message}';
     }
@@ -218,9 +328,9 @@ class _ProjectScreenState extends State<ProjectScreen> {
     for (final chapter in project.chapters) {
       final chapterCounts = await Future.wait(
         chapter.scenes.map((scene) async {
-          final path = resolveSceneFilePath(folder, chapter, scene);
+          final path = widget.source.sceneFilePath(folder, chapter, scene);
           try {
-            return _wordCount(await widget.source.readFileAsText(path));
+            return countWords(await widget.source.readFileAsText(path));
           } on ProjectFileNotFoundException {
             return 0;
           }
@@ -238,7 +348,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
   ) async {
     final chapter = project.chapters[location.chapterIndex];
     final scene = chapter.scenes[location.sceneIndex];
-    final path = resolveSceneFilePath(folder, chapter, scene);
+    final path = widget.source.sceneFilePath(folder, chapter, scene);
     try {
       return (text: await widget.source.readFileAsText(path), missing: false);
     } on ProjectFileNotFoundException {
@@ -292,6 +402,8 @@ class _ProjectScreenState extends State<ProjectScreen> {
     setState(() {
       _selectedChapterIndex = chapterIndex;
       _selectedSceneIndex = sceneIndex;
+      _navigatorCursorChapter = chapterIndex;
+      _navigatorCursorScene = sceneIndex;
       _isLoadingScene = true;
       _sceneFileMissing = false;
       _errorMessage = null;
@@ -337,11 +449,6 @@ class _ProjectScreenState extends State<ProjectScreen> {
     setState(() => _errorMessage = message);
   }
 
-  static int _wordCount(String text) {
-    final trimmed = text.trim();
-    return trimmed.isEmpty ? 0 : trimmed.split(RegExp(r'\s+')).length;
-  }
-
   @override
   Widget build(BuildContext context) {
     final project = _project;
@@ -371,15 +478,19 @@ class _ProjectScreenState extends State<ProjectScreen> {
 
         Widget navigator() => _ProjectNavigator(
               project: project!,
-              selectedChapterIndex: selectedChapter,
-              selectedSceneIndex: selectedScene,
+              selectedChapterIndex: _navigatorCursorChapter ?? selectedChapter,
+              selectedSceneIndex: _navigatorCursorScene ?? selectedScene,
               onSelectScene: selectScene,
             );
 
         return CallbackShortcuts(
           bindings: {
-            const SingleActivator(LogicalKeyboardKey.f11): _toggleFocusMode,
-            const SingleActivator(LogicalKeyboardKey.f3): _togglePaneFocus,
+            if (_parseShortcut(widget.wordtermConfig.keys['screenwriter'])
+                case final shortcut?)
+              shortcut: _toggleFocusMode,
+            if (_parseShortcut(widget.wordtermConfig.keys['switch_pane'])
+                case final shortcut?)
+              shortcut: _togglePaneFocus,
           },
           child: Focus(
             autofocus: true,
@@ -421,7 +532,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                         ),
                         if (project != null)
                           IconButton(
-                            tooltip: 'Focus mode (F11)',
+                            tooltip: 'Focus mode ($_screenwriterKeyLabel)',
                             onPressed: _toggleFocusMode,
                             icon:
                                 const Icon(Icons.center_focus_strong_outlined),
@@ -440,6 +551,8 @@ class _ProjectScreenState extends State<ProjectScreen> {
                       ? _ProjectWelcome(
                           recentProjects: _recentProjects,
                           errorMessage: _errorMessage,
+                          configWarning: widget.wordtermConfig.warning,
+                          themeWarnings: widget.themeWarnings,
                           onOpenProject: _chooseProjectFolder,
                           onOpenRecent: _loadProject,
                         )
@@ -453,7 +566,8 @@ class _ProjectScreenState extends State<ProjectScreen> {
                                   top: 8,
                                   right: 8,
                                   child: IconButton.filledTonal(
-                                    tooltip: 'Exit focus mode (F11)',
+                                    tooltip:
+                                        'Exit focus mode ($_screenwriterKeyLabel)',
                                     onPressed: _toggleFocusMode,
                                     icon: const Icon(Icons.close_fullscreen),
                                   ),
@@ -470,12 +584,48 @@ class _ProjectScreenState extends State<ProjectScreen> {
                                       children: [
                                         Focus(
                                           focusNode: _navigatorFocusNode,
+                                          onKeyEvent: _handleNavigatorKey,
                                           child: SizedBox(
-                                            width: 280,
+                                            key: const ValueKey(
+                                              'navigator-pane',
+                                            ),
+                                            width: _navigatorWidth,
                                             child: navigator(),
                                           ),
                                         ),
-                                        const VerticalDivider(width: 1),
+                                        MouseRegion(
+                                          cursor:
+                                              SystemMouseCursors.resizeColumn,
+                                          child: GestureDetector(
+                                            key: const ValueKey(
+                                              'navigator-divider',
+                                            ),
+                                            behavior:
+                                                HitTestBehavior.translucent,
+                                            onHorizontalDragUpdate: (details) {
+                                              setState(() {
+                                                _navigatorWidth =
+                                                    (_navigatorWidth +
+                                                            details.delta.dx)
+                                                        .clamp(200, 460)
+                                                        .toDouble();
+                                              });
+                                              unawaited(
+                                                  _persistNavigatorWidth());
+                                            },
+                                            child: SizedBox(
+                                              width: 7,
+                                              child: Center(
+                                                child: Container(
+                                                  width: 1,
+                                                  color: Theme.of(context)
+                                                      .dividerTheme
+                                                      .color,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                         Expanded(
                                           child: Focus(
                                             focusNode: _readerFocusNode,
@@ -500,6 +650,67 @@ class _ProjectScreenState extends State<ProjectScreen> {
     if (chapterIndex == null || sceneIndex == null) return null;
     return project.chapters[chapterIndex].scenes[sceneIndex].name;
   }
+
+  Future<void> _persistNavigatorWidth() async {
+    final settings = await _getSettings();
+    await settings.setNavigatorWidth(_navigatorWidth);
+  }
+
+  String get _screenwriterKeyLabel =>
+      (widget.wordtermConfig.keys['screenwriter'] ?? 'f11').toUpperCase();
+}
+
+SingleActivator? _parseShortcut(String? binding) {
+  if (binding == null || binding.trim().isEmpty) return null;
+  final parts = binding.toLowerCase().split('+').map((part) => part.trim());
+  final tokens = parts.toList();
+  if (tokens.isEmpty || tokens.any((token) => token.isEmpty)) return null;
+
+  var control = false;
+  var alt = false;
+  var shift = false;
+  var meta = false;
+  for (final modifier in tokens.take(tokens.length - 1)) {
+    switch (modifier) {
+      case 'ctrl':
+      case 'control':
+        control = true;
+      case 'alt':
+        alt = true;
+      case 'shift':
+        shift = true;
+      case 'meta':
+      case 'cmd':
+        meta = true;
+      default:
+        return null;
+    }
+  }
+
+  final keyName = tokens.last;
+  LogicalKeyboardKey? key;
+  if (keyName.startsWith('f')) {
+    final number = int.tryParse(keyName.substring(1));
+    if (number != null && number >= 1 && number <= 24) {
+      key = LogicalKeyboardKey(0x00100000800 + number);
+    }
+  } else if (keyName == 'space') {
+    key = LogicalKeyboardKey.space;
+  } else if (keyName == 'esc') {
+    key = LogicalKeyboardKey.escape;
+  } else if (keyName == 'enter') {
+    key = LogicalKeyboardKey.enter;
+  } else if (keyName.length == 1) {
+    key = LogicalKeyboardKey(keyName.codeUnitAt(0));
+  }
+  if (key == null) return null;
+  return SingleActivator(
+    key,
+    control: control,
+    alt: alt,
+    shift: shift,
+    meta: meta,
+  );
 }
 
 class _ProjectWelcome extends StatelessWidget {
@@ -508,12 +719,16 @@ class _ProjectWelcome extends StatelessWidget {
     required this.onOpenProject,
     required this.onOpenRecent,
     this.errorMessage,
+    this.configWarning,
+    this.themeWarnings = const [],
   });
 
   final List<String> recentProjects;
   final VoidCallback onOpenProject;
   final ValueChanged<String> onOpenRecent;
   final String? errorMessage;
+  final String? configWarning;
+  final List<String> themeWarnings;
 
   @override
   Widget build(BuildContext context) {
@@ -545,6 +760,10 @@ class _ProjectWelcome extends StatelessWidget {
               const SizedBox(height: 20),
               _NoticeStrip(message: errorMessage!, isError: true),
             ],
+            if (configWarning != null)
+              _NoticeStrip(message: configWarning!, isError: true),
+            for (final warning in themeWarnings)
+              _NoticeStrip(message: warning, isError: true),
             const SizedBox(height: 32),
             Text('Recent projects', style: theme.textTheme.titleMedium),
             const Divider(height: 16),
@@ -583,14 +802,23 @@ class _ProjectNavigator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final themeColors = theme.extension<WordtermThemeColors>();
+    final foreground = themeColors?.navigatorForeground == null
+        ? null
+        : Color(themeColors!.navigatorForeground!);
     return Material(
-      color: theme.colorScheme.surfaceContainerLow,
+      color: themeColors?.navigatorBackground == null
+          ? theme.colorScheme.surfaceContainerLow
+          : Color(themeColors!.navigatorBackground!),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 16, 8),
-            child: Text('CONTENTS', style: theme.textTheme.labelLarge),
+            child: Text(
+              'CONTENTS',
+              style: theme.textTheme.labelLarge?.copyWith(color: foreground),
+            ),
           ),
           Expanded(
             child: project.chapters.isEmpty
@@ -600,8 +828,15 @@ class _ProjectNavigator extends StatelessWidget {
                     itemBuilder: (context, chapterIndex) {
                       final chapter = project.chapters[chapterIndex];
                       return ExpansionTile(
-                        key: PageStorageKey('chapter-$chapterIndex'),
+                        key: PageStorageKey(
+                          'chapter-$chapterIndex-'
+                          '${chapterIndex == selectedChapterIndex}',
+                        ),
                         initiallyExpanded: chapterIndex == selectedChapterIndex,
+                        textColor: foreground,
+                        collapsedTextColor: foreground,
+                        iconColor: foreground,
+                        collapsedIconColor: foreground,
                         title: Text(chapter.name),
                         children: [
                           for (var sceneIndex = 0;
@@ -610,6 +845,8 @@ class _ProjectNavigator extends StatelessWidget {
                             ListTile(
                               key: ValueKey('scene-$chapterIndex-$sceneIndex'),
                               dense: true,
+                              textColor: foreground,
+                              iconColor: foreground,
                               selected: chapterIndex == selectedChapterIndex &&
                                   sceneIndex == selectedSceneIndex,
                               contentPadding: const EdgeInsets.only(
@@ -644,6 +881,8 @@ class _ReaderPane extends StatelessWidget {
     required this.typeface,
     required this.wordWrap,
     required this.showStatusLine,
+    required this.themeWarnings,
+    required this.configWarning,
     this.errorMessage,
   });
 
@@ -658,6 +897,8 @@ class _ReaderPane extends StatelessWidget {
   final ReaderTypeface typeface;
   final bool wordWrap;
   final bool showStatusLine;
+  final List<String> themeWarnings;
+  final String? configWarning;
   final String? errorMessage;
 
   @override
@@ -679,6 +920,10 @@ class _ReaderPane extends StatelessWidget {
 
     return Column(
       children: [
+        if (configWarning != null)
+          _NoticeStrip(message: configWarning!, isError: true),
+        for (final warning in themeWarnings)
+          _NoticeStrip(message: warning, isError: true),
         if (project.hasNewerFormat)
           const _NoticeStrip(
             message:
@@ -703,7 +948,8 @@ class _ReaderPane extends StatelessWidget {
                         horizontal: 32,
                         vertical: 36,
                       ),
-                      child: Center(
+                      child: Align(
+                        alignment: Alignment.topLeft,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
                             maxWidth: wordWrap ? 760 : double.infinity,
@@ -733,16 +979,31 @@ class _ReaderPane extends StatelessWidget {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            color: _statusBackground(context),
             child: Text(
               'Scene: $sceneWords words  |  '
               'Chapter: $chapterWords words  |  '
               'Project: $projectWords words',
-              style: Theme.of(context).textTheme.labelMedium,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: _statusForeground(context),
+                  ),
             ),
           ),
       ],
     );
+  }
+
+  Color _statusBackground(BuildContext context) {
+    final themeColors = Theme.of(context).extension<WordtermThemeColors>();
+    return themeColors?.navigatorBackground == null
+        ? Theme.of(context).colorScheme.surfaceContainerHighest
+        : Color(themeColors!.navigatorBackground!);
+  }
+
+  Color? _statusForeground(BuildContext context) {
+    final color =
+        Theme.of(context).extension<WordtermThemeColors>()?.navigatorForeground;
+    return color == null ? null : Color(color);
   }
 }
 

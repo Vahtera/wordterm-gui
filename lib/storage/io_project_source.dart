@@ -38,8 +38,20 @@ class IoProjectSource implements ProjectSource {
     if (jsonFiles.length != 1) {
       throw ProjectMetadataException(fileCount: jsonFiles.length);
     }
-    return p.join(folderPath, jsonFiles.single);
+    return resolveChildPath(folderPath, jsonFiles.single);
   }
+
+  @override
+  String resolveChildPath(String folderPath, String childName) =>
+      p.join(folderPath, childName);
+
+  @override
+  String sceneFilePath(
+    String projectFolder,
+    Chapter chapter,
+    Scene scene,
+  ) =>
+      resolveSceneFilePath(projectFolder, chapter, scene);
 }
 
 String resolveSceneFilePath(
@@ -56,18 +68,4 @@ String resolveSceneFilePath(
         'The scene path must remain inside the project folder.');
   }
   return scenePath;
-}
-
-class ProjectMetadataException implements Exception {
-  const ProjectMetadataException({required this.fileCount});
-
-  final int fileCount;
-
-  String get message => fileCount == 0
-      ? 'The project folder must contain exactly one .json file; none were found.'
-      : 'The project folder must contain exactly one .json file; '
-          '$fileCount were found.';
-
-  @override
-  String toString() => 'ProjectMetadataException: $message';
 }

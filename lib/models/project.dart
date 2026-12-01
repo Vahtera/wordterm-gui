@@ -24,7 +24,8 @@ class Project {
     final lastOpenedScene = _parseLastOpenedScene(json['last_opened_scene']);
     final rawChapters = json['chapters'];
     if (rawChapters is! List) {
-      throw const FormatException('The project field "chapters" must be a list.');
+      throw const FormatException(
+          'The project field "chapters" must be a list.');
     }
 
     return Project(

@@ -1,0 +1,8 @@
+{
+  "format_version": 1,
+  "name": "Clashing Names",
+  "chapters": [
+    { "name": "Alpha", "scenes": ["Shared Name"] },
+    { "name": "Beta", "scenes": ["Shared Name"] }
+  ]
+}

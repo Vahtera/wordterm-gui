@@ -1,0 +1,8 @@
+{
+  "format_version": 1,
+  "name": "Both Forms",
+  "chapters": [
+    { "name": "Ch1", "scenes": ["Scene1"] },
+    { "name": "Ch2", "scenes": [ { "name": "Mapped", "file": "MappedFile" }, "Scene2" ] }
+  ]
+}

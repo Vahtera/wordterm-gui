@@ -35,15 +35,26 @@ void main() {
     expect(settings.readerTypeface, ReaderTypeface.serif);
     expect(settings.readerFontSize, 18);
     expect(settings.wordWrap, isTrue);
+    expect(settings.themeId, 'default');
+    expect(settings.navigatorWidth, 280);
+    expect(settings.reopenLastProject, isFalse);
 
     await settings.setAppearance(AppAppearance.dark);
     await settings.setReaderTypeface(ReaderTypeface.monospace);
     await settings.setReaderFontSize(24);
     await settings.setWordWrap(false);
+    await settings.setThemeId('ocean');
+    await settings.setImportedThemeConf('[theme]\neditor_background = "black"');
+    await settings.setNavigatorWidth(340);
+    await settings.setReopenLastProject(true);
 
     expect(settings.appearance, AppAppearance.dark);
     expect(settings.readerTypeface, ReaderTypeface.monospace);
     expect(settings.readerFontSize, 24);
     expect(settings.wordWrap, isFalse);
+    expect(settings.themeId, 'ocean');
+    expect(settings.importedThemeConf, contains('editor_background'));
+    expect(settings.navigatorWidth, 340);
+    expect(settings.reopenLastProject, isTrue);
   });
 }

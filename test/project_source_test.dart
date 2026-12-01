@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:wordterm_gui/models/chapter.dart';
 import 'package:wordterm_gui/models/scene.dart';
 import 'package:wordterm_gui/storage/io_project_source.dart';
+import 'package:wordterm_gui/storage/project_source.dart';
 
 void main() {
   late Directory tempDirectory;
@@ -19,6 +20,27 @@ void main() {
   });
 
   group('IoProjectSource', () {
+    test('project reads do not add or modify project files', () async {
+      final metadata = File(p.join(tempDirectory.path, 'Example.json'));
+      final chapter = Directory(p.join(tempDirectory.path, 'Chapter1'));
+      await chapter.create();
+      await metadata.writeAsString(
+        '{"format_version":1,"chapters":[{"name":"Chapter1",'
+        '"scenes":["Scene1"]}]}',
+      );
+      final scene = File(p.join(chapter.path, 'Scene1.txt'));
+      await scene.writeAsString('TÖTTÖRÖÖ');
+      final before = await _snapshotFiles(tempDirectory);
+
+      final metadataPath = await source.findProjectJson(tempDirectory.path);
+      expect(await source.readFileAsText(metadataPath),
+          contains('format_version'));
+      expect(await source.readFileAsText(scene.path), 'TÖTTÖRÖÖ');
+      await source.listFiles(tempDirectory.path);
+
+      expect(await _snapshotFiles(tempDirectory), before);
+    });
+
     test('lists direct files and finds the single project JSON', () async {
       await File(p.join(tempDirectory.path, 'Example.json'))
           .writeAsString('{}');
@@ -96,4 +118,16 @@ void main() {
       );
     });
   });
+}
+
+Future<Map<String, String>> _snapshotFiles(Directory directory) async {
+  final files = await directory
+      .list(recursive: true)
+      .where((entity) => entity is File)
+      .cast<File>()
+      .toList();
+  return {
+    for (final file in files)
+      p.relative(file.path, from: directory.path): await file.readAsString(),
+  };
 }

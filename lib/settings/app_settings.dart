@@ -14,9 +14,13 @@ class AppSettings {
   static const _recentProjectsKey = 'recentProjects';
   static const _maximumRecentProjects = 8;
   static const _appearanceKey = 'appearance';
+  static const _themeIdKey = 'themeId';
+  static const _themeConfKey = 'themeConfText';
   static const _readerFontSizeKey = 'readerFontSize';
   static const _readerTypefaceKey = 'readerTypeface';
   static const _wordWrapKey = 'wordWrap';
+  static const _navigatorWidthKey = 'navigatorWidth';
+  static const _reopenLastProjectKey = 'reopenLastProject';
 
   final SharedPreferences _preferences;
 
@@ -37,6 +41,18 @@ class AppSettings {
 
   Future<void> setAppearance(AppAppearance value) =>
       _preferences.setString(_appearanceKey, value.name);
+
+  String? get savedThemeId => _preferences.getString(_themeIdKey);
+
+  String get themeId => savedThemeId ?? 'default';
+
+  Future<void> setThemeId(String value) =>
+      _preferences.setString(_themeIdKey, value);
+
+  String? get importedThemeConf => _preferences.getString(_themeConfKey);
+
+  Future<void> setImportedThemeConf(String value) =>
+      _preferences.setString(_themeConfKey, value);
 
   double get readerFontSize =>
       (_preferences.getDouble(_readerFontSizeKey) ?? 18).clamp(12, 36);
@@ -59,6 +75,18 @@ class AppSettings {
 
   Future<void> setWordWrap(bool value) =>
       _preferences.setBool(_wordWrapKey, value);
+
+  double get navigatorWidth =>
+      (_preferences.getDouble(_navigatorWidthKey) ?? 280).clamp(200, 460);
+
+  Future<void> setNavigatorWidth(double value) =>
+      _preferences.setDouble(_navigatorWidthKey, value.clamp(200, 460));
+
+  bool get reopenLastProject =>
+      _preferences.getBool(_reopenLastProjectKey) ?? false;
+
+  Future<void> setReopenLastProject(bool value) =>
+      _preferences.setBool(_reopenLastProjectKey, value);
 
   Future<void> rememberProject(String folderPath) async {
     final recent = recentProjects

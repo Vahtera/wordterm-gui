@@ -2,7 +2,7 @@ import 'scene.dart';
 
 class Chapter {
   Chapter({required this.name, required List<Scene> scenes})
-    : scenes = List.unmodifiable(scenes);
+      : scenes = List.unmodifiable(scenes);
 
   factory Chapter.fromJson(Object? json) {
     if (json is! Map<String, dynamic>) {

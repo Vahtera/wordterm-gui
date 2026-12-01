@@ -90,7 +90,12 @@ void main() {
         () => Project.fromJson({
           'format_version': 1,
           'chapters': [
-            {'name': 'Chapter1', 'scenes': [{'name': 'Scene1'}]},
+            {
+              'name': 'Chapter1',
+              'scenes': [
+                {'name': 'Scene1'}
+              ]
+            },
           ],
         }),
         throwsFormatException,
