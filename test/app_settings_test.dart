@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:wordterm_gui/models/project.dart';
 import 'package:wordterm_gui/settings/app_settings.dart';
 
 void main() {
@@ -15,18 +14,6 @@ void main() {
     await settings.rememberProject('/projects/one');
 
     expect(settings.recentProjects, ['/projects/one', '/projects/two']);
-  });
-
-  test('stores the last scene separately for each project', () async {
-    final settings = await AppSettings.load();
-    await settings.setLastOpenedScene(
-      '/projects/one',
-      const LastOpenedScene(chapter: 'Chapter II', scene: 'Test'),
-    );
-
-    expect(settings.lastOpenedScene('/projects/one')?.chapter, 'Chapter II');
-    expect(settings.lastOpenedScene('/projects/one')?.scene, 'Test');
-    expect(settings.lastOpenedScene('/projects/two'), isNull);
   });
 
   test('stores appearance and reader preferences in app settings', () async {

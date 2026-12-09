@@ -2,61 +2,11 @@ import 'dart:io';
 
 import 'package:toml/toml.dart';
 
+import '../app/keymap.dart';
 import 'theme_config.dart';
 
-const defaultWordtermKeys = <String, String>{
-  'help': 'f1',
-  'switch_pane': 'f3',
-  'screenwriter': 'f11',
-  'save': 'f10',
-  'reload': 'f9',
-  'quit': 'ctrl+q',
-  'rename': 'f2',
-  'move_up': 'f5',
-  'move_down': 'f6',
-  'add': '+',
-  'delete': '-',
-};
-
-const _keyActionOrder = [
-  'help',
-  'switch_pane',
-  'screenwriter',
-  'save',
-  'reload',
-  'quit',
-  'rename',
-  'move_up',
-  'move_down',
-  'add',
-  'delete',
-];
-
-const _navigatorOnlyActions = {
-  'rename',
-  'move_up',
-  'move_down',
-  'add',
-  'delete'
-};
-const _reservedKeys = {
-  'up',
-  'down',
-  'left',
-  'right',
-  'enter',
-  'backspace',
-  'delete',
-  'home',
-  'end',
-  'pgup',
-  'pgdown',
-  'tab',
-  'shift+tab',
-  'ctrl+z',
-  'ctrl+y',
-  'ctrl+c',
-};
+/// Wordterm's default key bindings (see lib/app/keymap.dart).
+const Map<String, String> defaultWordtermKeys = defaultKeyMap;
 
 class WordtermConfig {
   const WordtermConfig({
@@ -131,20 +81,9 @@ class WordtermConfig {
 
   static WordtermConfig parse(String text) {
     final document = TomlDocument.parse(text).toMap();
-    final rawKeys = _stringTable(document['keys']);
-    final keys = <String, String>{...defaultWordtermKeys};
-    final warnings = <String>[];
-    for (final action in _keyActionOrder) {
-      final value = rawKeys[action];
-      if (value == null) continue;
-      final candidate = value.trim().toLowerCase();
-      final error = _keyError(action, candidate, keys);
-      if (error == null) {
-        keys[action] = candidate;
-      } else {
-        warnings.add('Ignored key binding for $action: $error');
-      }
-    }
+    final resolved = resolveFileKeys(_stringTable(document['keys']));
+    final keys = resolved.keys;
+    final warnings = <String>[...resolved.warnings];
     final rawThemeOverrides = document['themes'];
     final themeOverrides = <String, Map<String, String>>{};
     if (rawThemeOverrides is Map) {
@@ -184,27 +123,5 @@ class WordtermConfig {
         if (entry.key is String && entry.value is String)
           entry.key as String: entry.value as String,
     };
-  }
-
-  static String? _keyError(
-    String action,
-    String key,
-    Map<String, String> currentKeys,
-  ) {
-    if (key == 'esc') return 'Esc is reserved.';
-    if (key.isEmpty || _reservedKeys.contains(key)) {
-      return '"$key" is reserved for navigation or editing.';
-    }
-    final printable = key == 'space' || key.runes.length == 1;
-    if (!_navigatorOnlyActions.contains(action) && printable) {
-      return 'printable keys would interfere with typing.';
-    }
-    final conflict = currentKeys.entries
-        .where((entry) => entry.key != action && entry.value == key)
-        .firstOrNull;
-    if (conflict != null) {
-      return 'the key is already assigned to ${conflict.key}.';
-    }
-    return null;
   }
 }

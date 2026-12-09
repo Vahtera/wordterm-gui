@@ -1,14 +1,14 @@
 // Plain-Dart tests for lib/core (no Flutter, no packages): run with
-//   dart run test/core_test.dart <path to Examples folder>
+//   dart run tool/core_tests/core_test.dart <path to Examples folder>
 import 'dart:convert';
 import 'dart:io';
 
-import '../lib/core/errors.dart';
-import '../lib/core/fs_util.dart';
-import '../lib/core/model.dart';
-import '../lib/core/project.dart';
-import '../lib/core/session.dart';
-import '../lib/core/store.dart';
+import '../../lib/core/errors.dart';
+import '../../lib/core/fs_util.dart';
+import '../../lib/core/model.dart';
+import '../../lib/core/project.dart';
+import '../../lib/core/session.dart';
+import '../../lib/core/store.dart';
 
 int _fail = 0, _pass = 0;
 void check(bool ok, String what) {

@@ -1,0 +1,1108 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' show AppExitResponse, AppExitType;
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app/chords.dart';
+import '../app/keymap.dart';
+import '../app/platform.dart' as platform;
+import '../app/tree_rows.dart';
+import '../core/errors.dart';
+import '../core/model.dart';
+import '../core/store.dart';
+import '../core/workspace.dart';
+import '../settings/app_settings.dart';
+import '../settings/wordterm_config.dart';
+import 'about_dialog.dart' as about;
+import 'dialogs.dart';
+import 'editor_pane.dart';
+import 'key_bindings_dialog.dart';
+import 'key_utils.dart';
+import 'navigator_pane.dart';
+import 'notifier_builder.dart';
+import 'reader_settings_dialog.dart';
+
+/// The whole app screen: a welcome view until a project is open, then the
+/// navigator + editor + status line.
+class WorkspaceScreen extends StatefulWidget {
+  const WorkspaceScreen({
+    required this.settings,
+    required this.wordtermConfig,
+    required this.themeWarnings,
+    required this.onPreferencesChanged,
+    this.themeConfLoader,
+    super.key,
+  });
+
+  final AppSettings settings;
+  final WordtermConfig wordtermConfig;
+  final List<String> themeWarnings;
+  final VoidCallback onPreferencesChanged;
+  final Future<String?> Function()? themeConfLoader;
+
+  @override
+  State<WorkspaceScreen> createState() => _WorkspaceScreenState();
+}
+
+class _WorkspaceScreenState extends State<WorkspaceScreen> {
+  Workspace? _ws;
+  SceneRef? _selected;
+  final Set<String> _collapsed = {};
+  bool _busy = false;
+  bool _focusMode = false;
+  double _navWidth = 280;
+  late final FocusNode _navFocus = FocusNode(debugLabel: 'navigator');
+  late final FocusNode _editorFocus = FocusNode(debugLabel: 'editor');
+  late final AppLifecycleListener _lifecycle;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  AppSettings get _settings => widget.settings;
+
+  @override
+  void initState() {
+    super.initState();
+    _navWidth = _settings.navigatorWidth;
+    _lifecycle = AppLifecycleListener(
+      // Going to the background (or minimised): at least keep the working copy current.
+      onHide: () => _ws?.flush(),
+      onExitRequested: () async {
+        return await _confirmLeave() ? AppExitResponse.exit : AppExitResponse.cancel;
+      },
+    );
+    _navFocus.addListener(_refocus);
+    HardwareKeyboard.instance.addHandler(_onHardwareKey);
+    final reason = platform.unsupportedReason;
+    if (reason == null && _settings.reopenLastProject && _settings.recentProjects.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_openPath(_settings.recentProjects.first));
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
+    _lifecycle.dispose();
+    _navFocus.removeListener(_refocus);
+    _navFocus.dispose();
+    _editorFocus.dispose();
+    _ws?.dispose();
+    super.dispose();
+  }
+
+  void _refocus() {
+    if (mounted) setState(() {}); // selection highlight depends on focus
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 4)));
+  }
+
+  void _guard(void Function() action) {
+    try {
+      action();
+    } on NoMoveException {
+      _toast('Cannot move further.');
+    } on ProjectException catch (e) {
+      _toast(e.message);
+    } catch (e) {
+      _toast('Something went wrong: $e');
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Returns true if it is fine to close/replace the open project.
+  Future<bool> _confirmLeave() async {
+    final ws = _ws;
+    if (ws == null || !ws.hasUnsavedChanges) return true;
+    final choice = await askUnsaved(context, ws.title);
+    switch (choice) {
+      case UnsavedChoice.cancel:
+        return false;
+      case UnsavedChoice.discard:
+        return true;
+      case UnsavedChoice.save:
+        return _save();
+    }
+  }
+
+  // ---------------------------------------------------------------- open / new / save
+
+  void _adopt(Workspace ws) {
+    final old = _ws;
+    setState(() {
+      _ws = ws;
+      _selected = ws.current;
+      _collapsed.clear();
+      _focusMode = false;
+    });
+    old?.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _editorFocus.requestFocus();
+    });
+  }
+
+  Future<void> _openStore(ProjectStore store) async {
+    if (!await _confirmLeave()) return;
+    setState(() => _busy = true);
+    try {
+      final ws = await Workspace.open(store, tempBase: platform.workingCopyBase);
+      _adopt(ws);
+      await _rememberStore(store);
+    } on ProjectException catch (e) {
+      _toast('Could not open the project: ${e.message}');
+    } catch (e) {
+      _toast('Could not open the project: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Puts [store] first in the recent list, dropping older entries for the
+  /// same project that were saved without its name.
+  Future<void> _rememberStore(ProjectStore store) async {
+    final id = platform.descriptorIdentity(store.description);
+    for (final old in _settings.recentProjects.toList()) {
+      if (old != store.description && platform.descriptorIdentity(old) == id) {
+        await _settings.forgetProject(old);
+      }
+    }
+    await _settings.rememberProject(store.description);
+  }
+
+  /// Opens a recent-projects entry (a folder path, or "saf:..." on Android).
+  Future<void> _openPath(String descriptor) async {
+    if (platform.descriptorMissing(descriptor)) {
+      _toast('The folder no longer exists: $descriptor');
+      return;
+    }
+    final store = await platform.resolveStore(descriptor);
+    if (store == null) {
+      _toast('This recent entry cannot be opened any more.');
+      return;
+    }
+    await _openStore(store);
+  }
+
+  Future<void> _chooseAndOpen() async {
+    final reason = platform.unsupportedReason;
+    if (reason != null) {
+      _toast(reason);
+      return;
+    }
+    try {
+      final picked = await platform.pickFolder(confirmText: 'Open project');
+      if (picked != null) await _openStore(await platform.storeForPicked(picked));
+    } on ProjectException catch (e) {
+      _toast(e.message);
+    }
+  }
+
+  Future<void> _newProject() async {
+    final reason = platform.unsupportedReason;
+    if (reason != null) {
+      _toast(reason);
+      return;
+    }
+    final cfg = widget.wordtermConfig;
+    final defaultParent = platform.isDesktop &&
+            cfg.defaultSavePath.isNotEmpty &&
+            Directory(cfg.defaultSavePath).existsSync()
+        ? cfg.defaultSavePath
+        : '';
+    final req = await askNewProject(
+      context,
+      author: cfg.authorName,
+      parent: defaultParent,
+      pickFolder: () => platform.pickFolder(confirmText: 'Choose'),
+      parentLabel: platform.labelForDescriptor,
+      editableParent: platform.isDesktop,
+    );
+    if (req == null || !mounted) return;
+    if (!await _confirmLeave()) return;
+    setState(() => _busy = true);
+    ProjectStore? store;
+    try {
+      store = await platform.createProjectFolder(req.parent, req.name);
+      final ws = await Workspace.createNew(
+        store,
+        name: req.name,
+        author: req.author,
+        tempBase: platform.workingCopyBase,
+      );
+      _adopt(ws);
+      await _rememberStore(store);
+    } catch (e) {
+      if (store != null) await platform.discardProjectFolder(store);
+      _toast('Could not create the project: ${e is ProjectException ? e.message : e}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _save() async {
+    final ws = _ws;
+    if (ws == null) return false;
+    try {
+      await ws.save();
+      _toast('Saved.');
+      return true;
+    } on OriginalChangedException {
+      if (!mounted) return false;
+      switch (await askOutsideChange(context)) {
+        case OutsideChoice.cancel:
+          return false;
+        case OutsideChoice.overwrite:
+          try {
+            await ws.save(force: true);
+            _toast('Saved.');
+            return true;
+          } catch (e) {
+            _toast('Saving failed: $e');
+            return false;
+          }
+        case OutsideChoice.reload:
+          await _reloadNow();
+          return false;
+      }
+    } on ProjectException catch (e) {
+      _toast('Saving failed: ${e.message}');
+      return false;
+    } catch (e) {
+      _toast('Saving failed: $e');
+      return false;
+    }
+  }
+
+  Future<void> _reloadNow() async {
+    final ws = _ws;
+    if (ws == null) return;
+    try {
+      await ws.reload();
+      setState(() {
+        _selected = ws.current;
+        _collapsed.clear();
+      });
+    } catch (e) {
+      _toast('Reload failed: $e');
+    }
+  }
+
+  Future<void> _reload() async {
+    final ws = _ws;
+    if (ws == null) return;
+    if (ws.hasUnsavedChanges) {
+      final ok = await confirm(
+        context,
+        title: 'Reload from disk?',
+        message: 'This throws away your unsaved changes and loads the saved project.',
+        confirmLabel: 'Reload',
+      );
+      if (!ok) return;
+    }
+    await _reloadNow();
+  }
+
+  Future<void> _closeProject() async {
+    if (!await _confirmLeave()) return;
+    final old = _ws;
+    setState(() {
+      _ws = null;
+      _selected = null;
+      _focusMode = false;
+    });
+    old?.dispose();
+  }
+
+  Future<void> _quit() async {
+    if (!await _confirmLeave()) return;
+    await ServicesBinding.instance.exitApplication(AppExitType.required);
+  }
+
+  // ---------------------------------------------------------------- tree operations
+
+  void _openScene(SceneRef ref, {bool focusEditor = false}) {
+    final ws = _ws;
+    if (ws == null || ref.isChapter) return;
+    _guard(() => ws.select(ref));
+    if (focusEditor) _editorFocus.requestFocus();
+  }
+
+  void _onRowTap(TreeRow row) {
+    setState(() => _selected = row.ref);
+    if (row.node.isChapter) {
+      setState(() {
+        if (!_collapsed.remove(row.ref.chapter)) _collapsed.add(row.ref.chapter);
+      });
+    } else {
+      _openScene(row.ref);
+      _scaffoldKey.currentState?.closeDrawer();
+    }
+  }
+
+  void _rebaseCollapsed(String from, String to) {
+    final updated = {for (final p in _collapsed) rebase(p, from, to)};
+    _collapsed
+      ..clear()
+      ..addAll(updated);
+  }
+
+  String _displayName(SceneRef ref) {
+    final ws = _ws!;
+    return ref.isChapter ? baseName(ref.chapter) : ws.meta.sceneName(ref.chapter, ref.scene);
+  }
+
+  Future<void> _addScene() async {
+    final ws = _ws;
+    if (ws == null) return;
+    final sel = _selected;
+    String? chapter;
+    var at = -1;
+    if (sel != null) {
+      chapter = sel.chapter;
+      if (!sel.isChapter) at = ws.meta.indexOf(sel).$2 + 1;
+    } else {
+      chapter = ws.current?.chapter;
+      if (chapter == null && ws.chapters.isNotEmpty) chapter = ws.chapters.first.name;
+    }
+    if (chapter == null || chapter.isEmpty) {
+      _toast('Add a chapter first.');
+      return;
+    }
+    final name = await promptName(context, title: 'New scene', okLabel: 'Add', label: 'Scene name');
+    if (name == null) return;
+    _guard(() {
+      final r = ws.addScene(chapter!, name, at: at);
+      _selected = r;
+      ws.select(r);
+    });
+    _collapsed.remove(chapter);
+  }
+
+  Future<void> _addChapter({required bool sub}) async {
+    final ws = _ws;
+    if (ws == null) return;
+    final sel = _selected;
+    String parent = '';
+    var at = -1;
+    if (sel != null) {
+      if (sub) {
+        parent = sel.chapter;
+      } else {
+        parent = parentPath(sel.chapter);
+        at = ws.meta.indexOf(SceneRef(sel.chapter)).$2 + 1;
+      }
+    }
+    if (sub && parent.isEmpty) {
+      _toast('Select a chapter first to add a sub-chapter.');
+      return;
+    }
+    final name = await promptName(
+      context,
+      title: sub ? 'New sub-chapter' : 'New chapter',
+      okLabel: 'Add',
+      label: 'Chapter name',
+    );
+    if (name == null) return;
+    _guard(() {
+      final r = ws.addChapter(parent, name, at: at);
+      _selected = r;
+    });
+    _collapsed.remove(parent);
+  }
+
+  Future<void> _rename() async {
+    final ws = _ws;
+    final sel = _selected;
+    if (ws == null || sel == null) return;
+    final name = await promptName(
+      context,
+      title: sel.isChapter ? 'Rename chapter' : 'Rename scene',
+      initial: _displayName(sel),
+      okLabel: 'Rename',
+    );
+    if (name == null) return;
+    _guard(() {
+      final r = ws.rename(sel, name);
+      if (sel.isChapter) _rebaseCollapsed(sel.chapter, r.chapter);
+      _selected = r;
+    });
+  }
+
+  Future<void> _delete() async {
+    final ws = _ws;
+    final sel = _selected;
+    if (ws == null || sel == null) return;
+    final what = sel.isChapter ? 'chapter' : 'scene';
+    final ok = await confirm(
+      context,
+      title: 'Delete $what?',
+      message: 'Delete the $what "${_displayName(sel)}"?\n\n'
+          'Nothing is removed from disk until you save, so Reload brings it back.',
+      confirmLabel: 'Delete',
+    );
+    if (!ok) return;
+    _guard(() {
+      ws.delete(sel);
+      _selected = ws.current;
+    });
+  }
+
+  void _moveStep(int d) {
+    final ws = _ws;
+    final sel = _selected;
+    if (ws == null || sel == null) return;
+    _guard(() {
+      final r = ws.step(sel, d);
+      if (sel.isChapter) _rebaseCollapsed(sel.chapter, r.chapter);
+      _selected = r;
+    });
+  }
+
+  void _indent(bool out) {
+    final ws = _ws;
+    final sel = _selected;
+    if (ws == null || sel == null) return;
+    _guard(() {
+      final r = out ? ws.outdent(sel) : ws.indent(sel);
+      if (sel.isChapter) _rebaseCollapsed(sel.chapter, r.chapter);
+      _selected = r;
+    });
+  }
+
+  Future<void> _showRowMenu(TreeRow row, Offset position) async {
+    setState(() => _selected = row.ref);
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(position.dx, position.dy, 0, 0),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(value: 'scene', child: Text('New scene')),
+        const PopupMenuItem(value: 'chapter', child: Text('New chapter')),
+        if (row.node.isChapter)
+          const PopupMenuItem(value: 'sub', child: Text('New sub-chapter')),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: 'rename', child: Text('Rename')),
+        const PopupMenuItem(value: 'up', child: Text('Move up')),
+        const PopupMenuItem(value: 'down', child: Text('Move down')),
+        const PopupMenuItem(value: 'indent', child: Text('Indent (into chapter above)')),
+        const PopupMenuItem(value: 'outdent', child: Text('Outdent')),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: 'delete', child: Text('Delete')),
+      ],
+    );
+    switch (choice) {
+      case 'scene':
+        await _addScene();
+      case 'chapter':
+        await _addChapter(sub: false);
+      case 'sub':
+        await _addChapter(sub: true);
+      case 'rename':
+        await _rename();
+      case 'up':
+        _moveStep(-1);
+      case 'down':
+        _moveStep(1);
+      case 'indent':
+        _indent(false);
+      case 'outdent':
+        _indent(true);
+      case 'delete':
+        await _delete();
+    }
+  }
+
+  // ---------------------------------------------------------------- keyboard
+
+  /// Wordterm's bindings with this app's own changes on top.
+  Map<String, String> get _keys =>
+      applyKeyOverrides(widget.wordtermConfig.keys, _settings.keyOverrides);
+
+  Chord? _chord(String action) => parseChord(_keys[action] ?? '');
+
+  bool _matches(Chord? c, KeyEvent e) => c != null && chordMatches(c, e);
+
+  static const _reloadChord = Chord(key: 'f9');
+
+  /// Sees every key press, whatever has the focus (a dialog on top blocks it).
+  bool _onHardwareKey(KeyEvent e) {
+    if (!mounted || e is! KeyDownEvent) return false;
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    return _handleKey(e) == KeyEventResult.handled;
+  }
+
+  KeyEventResult _handleKey(KeyEvent e) {
+    // Focus mode: Esc always leaves it.
+    if (e.logicalKey == LogicalKeyboardKey.escape && _focusMode) {
+      _setFocusMode(false);
+      return KeyEventResult.handled;
+    }
+
+    if (_matches(_chord('help'), e)) {
+      unawaited(_showHelp());
+      return KeyEventResult.handled;
+    }
+    if (_matches(_chord('quit'), e)) {
+      unawaited(_quit());
+      return KeyEventResult.handled;
+    }
+
+    if (_ws != null) {
+      if (_matches(_chord('save'), e)) {
+        unawaited(_save());
+        return KeyEventResult.handled;
+      }
+      if (_matches(_chord('screenwriter'), e)) {
+        _setFocusMode(!_focusMode);
+        return KeyEventResult.handled;
+      }
+      if (_matches(_chord('switch_pane'), e) && !_focusMode) {
+        (_navFocus.hasFocus ? _editorFocus : _navFocus).requestFocus();
+        return KeyEventResult.handled;
+      }
+      if (_matches(_reloadChord, e)) {
+        unawaited(_reload());
+        return KeyEventResult.handled;
+      }
+
+      // Tree actions only act while the navigator has the focus.
+      if (_navFocus.hasFocus && !_focusMode) {
+        if (e.logicalKey == LogicalKeyboardKey.delete) {
+          unawaited(_delete());
+          return KeyEventResult.handled;
+        }
+        // Chords with shift come first so ctrl++ never swallows ctrl+shift++.
+        if (_matches(_chord('add_chapter'), e)) {
+          unawaited(_addChapter(sub: false));
+          return KeyEventResult.handled;
+        }
+        if (_matches(_chord('add_scene'), e)) {
+          unawaited(_addScene());
+          return KeyEventResult.handled;
+        }
+        if (_matches(_chord('rename'), e)) {
+          unawaited(_rename());
+          return KeyEventResult.handled;
+        }
+        if (_matches(_chord('move_up'), e)) {
+          _moveStep(-1);
+          return KeyEventResult.handled;
+        }
+        if (_matches(_chord('move_down'), e)) {
+          _moveStep(1);
+          return KeyEventResult.handled;
+        }
+        if (_matches(_chord('indent'), e)) {
+          _indent(false);
+          return KeyEventResult.handled;
+        }
+        if (_matches(_chord('outdent'), e)) {
+          _indent(true);
+          return KeyEventResult.handled;
+        }
+        if (_matches(_chord('delete'), e)) {
+          unawaited(_delete());
+          return KeyEventResult.handled;
+        }
+      }
+    }
+
+    // Fixed shortcuts that are not Wordterm actions.
+    final hk = HardwareKeyboard.instance;
+    final ctrl = hk.isControlPressed || (Platform.isMacOS && hk.isMetaPressed);
+    if (ctrl && e.logicalKey == LogicalKeyboardKey.keyO) {
+      unawaited(_chooseAndOpen());
+      return KeyEventResult.handled;
+    }
+    if (ctrl && e.logicalKey == LogicalKeyboardKey.keyN) {
+      unawaited(_newProject());
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _setFocusMode(bool on) {
+    setState(() => _focusMode = on);
+    // The editor is rebuilt in a new place; focus it once that has happened.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _editorFocus.requestFocus();
+    });
+  }
+
+  KeyEventResult _onNavigatorKey(FocusNode node, KeyEvent e) {
+    final ws = _ws;
+    if (ws == null || e is KeyUpEvent) return KeyEventResult.ignored;
+    final hk = HardwareKeyboard.instance;
+    if (hk.isControlPressed || hk.isAltPressed) return KeyEventResult.ignored;
+    final rows = flattenTree(ws.chapters, _collapsed);
+    if (rows.isEmpty) return KeyEventResult.ignored;
+    var i = rows.indexWhere((r) => r.ref == _selected);
+    final key = e.logicalKey;
+
+    void selectAt(int idx) => setState(() => _selected = rows[idx.clamp(0, rows.length - 1)].ref);
+
+    if (key == LogicalKeyboardKey.arrowDown) {
+      selectAt(i < 0 ? 0 : i + 1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      selectAt(i < 0 ? 0 : i - 1);
+      return KeyEventResult.handled;
+    }
+    if (i < 0) return KeyEventResult.ignored;
+    final row = rows[i];
+    if (key == LogicalKeyboardKey.arrowRight) {
+      if (row.node.isChapter) {
+        if (_collapsed.contains(row.ref.chapter)) {
+          setState(() => _collapsed.remove(row.ref.chapter));
+        } else if (i + 1 < rows.length) {
+          selectAt(i + 1);
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      if (row.node.isChapter && !_collapsed.contains(row.ref.chapter)) {
+        setState(() => _collapsed.add(row.ref.chapter));
+      } else {
+        final parent = row.node.isChapter ? parentPath(row.ref.chapter) : row.ref.chapter;
+        final pi = rows.indexWhere((r) => r.node.isChapter && r.ref.chapter == parent);
+        if (pi >= 0) selectAt(pi);
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      if (row.node.isChapter) {
+        setState(() {
+          if (!_collapsed.remove(row.ref.chapter)) _collapsed.add(row.ref.chapter);
+        });
+      } else {
+        _openScene(row.ref, focusEditor: true);
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ---------------------------------------------------------------- dialogs
+
+  Future<void> _showHelp() => showKeyBindings(
+        context,
+        settings: _settings,
+        fileKeys: widget.wordtermConfig.keys,
+        onChanged: () => setState(() {}),
+      );
+
+  Future<void> _showSettings() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => ReaderSettingsDialog(
+        settings: _settings,
+        onChanged: widget.onPreferencesChanged,
+        onImportTheme: _importThemeConf,
+        wordtermConfig: widget.wordtermConfig,
+        themeWarnings: widget.themeWarnings,
+      ),
+    );
+  }
+
+  Future<void> _importThemeConf() async {
+    final text = await widget.themeConfLoader?.call() ?? await _pickThemeConf();
+    if (text == null) return;
+    await _settings.setImportedThemeConf(text);
+    await _settings.setThemeId('user');
+    widget.onPreferencesChanged();
+  }
+
+  Future<String?> _pickThemeConf() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'Theme configuration', extensions: ['conf', 'toml']),
+      ],
+    );
+    return file?.readAsString();
+  }
+
+  // ---------------------------------------------------------------- menu bar
+
+  String _hint(String action) => _keys[action] ?? '';
+
+  Widget _item(String label, VoidCallback? onTap, {String? hint}) => MenuItemButton(
+        onPressed: onTap,
+        trailingIcon: (hint == null || hint.isEmpty)
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(left: 24),
+                child: Text(hint, style: const TextStyle(fontSize: 12)),
+              ),
+        child: Text(label),
+      );
+
+  Widget _menuBar(Workspace? ws) {
+    final open = ws != null;
+    final hasSel = open && _selected != null;
+    final recent = _settings.recentProjects.take(8).toList();
+    final theme = Theme.of(context);
+    final barColor = theme.appBarTheme.backgroundColor ?? theme.colorScheme.surface;
+    final line = theme.dividerTheme.color ?? theme.dividerColor;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: barColor,
+        border: Border(bottom: BorderSide(color: line)),
+      ),
+      child: MenuBar(
+        style: MenuStyle(
+          elevation: const WidgetStatePropertyAll(0),
+          backgroundColor: WidgetStatePropertyAll(barColor),
+          shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
+          minimumSize: const WidgetStatePropertyAll(Size(double.infinity, 34)),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
+        ),
+        children: [
+          SubmenuButton(
+            menuChildren: [
+              _item('New project…', () => unawaited(_newProject()), hint: 'Ctrl+N'),
+              _item('Open project…', () => unawaited(_chooseAndOpen()), hint: 'Ctrl+O'),
+              SubmenuButton(
+                menuChildren: recent.isEmpty
+                    ? [_item('(none)', null)]
+                    : [
+                        for (final path in recent)
+                          _item(
+                            platform.labelForDescriptor(path),
+                            () => unawaited(_openPath(path)),
+                          ),
+                      ],
+                child: const Text('Open recent'),
+              ),
+              const Divider(height: 1),
+              _item('Save', open ? () => unawaited(_save()) : null, hint: _hint('save')),
+              _item('Reload from disk', open ? () => unawaited(_reload()) : null, hint: 'f9'),
+              _item('Close project', open ? () => unawaited(_closeProject()) : null),
+              if (!platform.isMobile) ...[
+                const Divider(height: 1),
+                _item('Quit', () => unawaited(_quit()), hint: _hint('quit')),
+              ],
+            ],
+            child: const Text('File'),
+          ),
+          SubmenuButton(
+            menuChildren: [
+              _item('New scene', open ? () => unawaited(_addScene()) : null, hint: _hint('add_scene')),
+              _item('New chapter', open ? () => unawaited(_addChapter(sub: false)) : null, hint: _hint('add_chapter')),
+              _item('New sub-chapter', hasSel ? () => unawaited(_addChapter(sub: true)) : null),
+              const Divider(height: 1),
+              _item('Rename', hasSel ? () => unawaited(_rename()) : null, hint: _hint('rename')),
+              _item('Delete', hasSel ? () => unawaited(_delete()) : null, hint: '${_hint('delete')}  /  Del'),
+              const Divider(height: 1),
+              _item('Move up', hasSel ? () => _moveStep(-1) : null, hint: _hint('move_up')),
+              _item('Move down', hasSel ? () => _moveStep(1) : null, hint: _hint('move_down')),
+              _item('Indent (into chapter above)', hasSel ? () => _indent(false) : null, hint: _hint('indent')),
+              _item('Outdent', hasSel ? () => _indent(true) : null, hint: _hint('outdent')),
+            ],
+            child: const Text('Edit'),
+          ),
+          SubmenuButton(
+            menuChildren: [
+              _item('Focus mode', open ? () => _setFocusMode(!_focusMode) : null, hint: '${_hint('screenwriter')}  /  Esc'),
+              _item('Switch navigator / editor', open ? () => (_navFocus.hasFocus ? _editorFocus : _navFocus).requestFocus() : null, hint: _hint('switch_pane')),
+            ],
+            child: const Text('View'),
+          ),
+          SubmenuButton(
+            menuChildren: [
+              _item('Preferences…', () => unawaited(_showSettings())),
+              _item('Key bindings…', () => unawaited(_showHelp())),
+            ],
+            child: const Text('Settings'),
+          ),
+          SubmenuButton(
+            menuChildren: [
+              _item('Key bindings', () => unawaited(_showHelp()), hint: _hint('help')),
+              _item('About', () => showDialog<void>(context: context, builder: (_) => const about.AboutDialog())),
+            ],
+            child: const Text('Help'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- build
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = _ws;
+    return ws == null ? _buildWelcome(context) : _buildProject(context, ws);
+  }
+
+  Widget _buildWelcome(BuildContext context) {
+    final recent = _settings.recentProjects;
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Wordterm'),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.tune),
+            onPressed: _showSettings,
+          ),
+          IconButton(
+            tooltip: 'About',
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => showDialog<void>(context: context, builder: (_) => const about.AboutDialog()),
+          ),
+        ],
+      ),
+      body: Column(children: [
+        _menuBar(null),
+        Expanded(child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: _busy
+              ? const CircularProgressIndicator()
+              : ListView(
+                  padding: const EdgeInsets.all(24),
+                  children: [
+                    Text('Welcome', style: theme.textTheme.headlineMedium),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _chooseAndOpen,
+                          icon: const Icon(Icons.folder_open),
+                          label: const Text('Open project…'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _newProject,
+                          icon: const Icon(Icons.add),
+                          label: const Text('New project…'),
+                        ),
+                      ],
+                    ),
+                    if (platform.unsupportedReason != null) ...[
+                      const SizedBox(height: 16),
+                      Text(platform.unsupportedReason!, style: theme.textTheme.bodyMedium),
+                    ],
+                    if (recent.isNotEmpty) ...[
+                      const SizedBox(height: 28),
+                      Text('Recent projects', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      for (final path in recent)
+                        ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.history),
+                          title: Text(platform.labelForDescriptor(path)),
+                          subtitle: Text(platform.detailForDescriptor(path), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          onTap: platform.unsupportedReason != null ? null : () => _openPath(path),
+                        ),
+                    ],
+                  ],
+                ),
+        ),
+      )),
+      ]),
+    );
+  }
+
+  Widget _buildProject(BuildContext context, Workspace ws) {
+    final editor = EditorPane(
+      key: ObjectKey(ws),
+      workspace: ws,
+      settings: _settings,
+      focusNode: _editorFocus,
+      focusMode: _focusMode,
+    );
+
+    if (_focusMode) {
+      return Scaffold(
+        body: Stack(
+          children: [
+            editor,
+            Positioned(
+              top: 4,
+              right: 4,
+              child: SafeArea(
+                child: IconButton(
+                  tooltip: 'Leave focus mode (Esc)',
+                  icon: const Icon(Icons.close_fullscreen),
+                  onPressed: () => _setFocusMode(false),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final narrow = MediaQuery.sizeOf(context).width < 720;
+    final navigator = NotifierBuilder(
+      notifiers: [ws.stateChanged],
+      builder: (_) => NavigatorPane(
+        rows: flattenTree(ws.chapters, _collapsed),
+        selected: _selected,
+        current: ws.current,
+        collapsed: _collapsed,
+        focusNode: _navFocus,
+        onKeyEvent: _onNavigatorKey,
+        onTap: _onRowTap,
+        onMenu: _showRowMenu,
+        rowHeight: platform.isMobile ? 44 : 30,
+      ),
+    );
+
+    return NotifierBuilder(
+      notifiers: [ws.stateChanged],
+      builder: (_) => PopScope(
+        // Android back button: never lose unsaved work silently.
+        canPop: !ws.hasUnsavedChanges,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          if (await _confirmLeave()) await SystemNavigator.pop();
+        },
+        child: _projectScaffold(ws, editor, navigator, narrow),
+      ),
+    );
+  }
+
+  Widget _projectScaffold(Workspace ws, Widget editor, Widget navigator, bool narrow) {
+    return Scaffold(
+      key: _scaffoldKey,
+      drawer: narrow ? Drawer(child: SafeArea(child: navigator)) : null,
+      appBar: AppBar(
+        titleSpacing: 12,
+        title: NotifierBuilder(
+          notifiers: [ws.stateChanged],
+          builder: (_) => Text(
+            '${ws.title}${ws.currentSceneName.isEmpty ? '' : ' — ${ws.currentSceneName}'}'
+            '${ws.hasUnsavedChanges ? '  ●' : ''}',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        actions: [
+          NotifierBuilder(
+            notifiers: [ws.stateChanged],
+            builder: (_) => IconButton(
+              tooltip: 'Save (${_hint('save')})',
+              icon: const Icon(Icons.save_outlined),
+              onPressed: ws.hasUnsavedChanges ? _save : null,
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Add',
+            icon: const Icon(Icons.add),
+            onSelected: (v) {
+              switch (v) {
+                case 'scene':
+                  unawaited(_addScene());
+                case 'chapter':
+                  unawaited(_addChapter(sub: false));
+                case 'sub':
+                  unawaited(_addChapter(sub: true));
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'scene', child: Text('New scene')),
+              PopupMenuItem(value: 'chapter', child: Text('New chapter')),
+              PopupMenuItem(value: 'sub', child: Text('New sub-chapter')),
+            ],
+          ),
+          IconButton(
+            tooltip: 'Delete selected (${_hint('delete')} / Del)',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: _selected == null ? null : _delete,
+          ),
+          IconButton(
+            tooltip: 'Focus mode (${_hint('screenwriter')})',
+            icon: const Icon(Icons.center_focus_strong_outlined),
+            onPressed: () => _setFocusMode(true),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          _menuBar(ws),
+          Expanded(
+            child: Row(
+              children: [
+                if (!narrow) ...[
+                  SizedBox(width: _navWidth, child: navigator),
+                  MouseRegion(
+                    cursor: SystemMouseCursors.resizeColumn,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragUpdate: (d) =>
+                          setState(() => _navWidth = (_navWidth + d.delta.dx).clamp(200.0, 460.0)),
+                      onHorizontalDragEnd: (_) => _settings.setNavigatorWidth(_navWidth),
+                      child: SizedBox(
+                        width: 6,
+                        child: VerticalDivider(width: 6, thickness: 1, color: Theme.of(context).dividerTheme.color),
+                      ),
+                    ),
+                  ),
+                ],
+                Expanded(child: editor),
+              ],
+            ),
+          ),
+          _StatusLine(workspace: ws),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({required this.workspace});
+  final Workspace workspace;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: theme.dividerTheme.color ?? theme.dividerColor)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: NotifierBuilder(
+        notifiers: [workspace.stateChanged, workspace.textChanged],
+        builder: (_) {
+          final cur = workspace.current;
+          final k = workspace.counts();
+          final where = cur == null
+              ? ''
+              : [
+                  if (cur.chapter.isNotEmpty) ...cur.chapter.split('/'),
+                  workspace.currentSceneName,
+                ].join(' › ');
+          return Row(
+            children: [
+              Expanded(child: Text(where, style: style, overflow: TextOverflow.ellipsis)),
+              Text(
+                'Scene ${k.scene} · Chapter ${k.chapter} · Total ${k.total} words'
+                '${workspace.hasUnsavedChanges ? '   ● unsaved' : ''}',
+                style: style,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

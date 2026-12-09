@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/project.dart';
 
 enum AppAppearance { system, light, dark }
 
@@ -21,6 +20,7 @@ class AppSettings {
   static const _wordWrapKey = 'wordWrap';
   static const _navigatorWidthKey = 'navigatorWidth';
   static const _reopenLastProjectKey = 'reopenLastProject';
+  static const _keyOverridesKey = 'keyOverrides';
 
   final SharedPreferences _preferences;
 
@@ -99,38 +99,27 @@ class AppSettings {
     );
   }
 
-  LastOpenedScene? lastOpenedScene(String folderPath) {
-    final value = _preferences.getString(_lastSceneKey(folderPath));
-    if (value == null) {
-      return null;
-    }
+  Future<void> forgetProject(String folderPath) => _preferences.setStringList(
+        _recentProjectsKey,
+        recentProjects.where((p) => p != folderPath).toList(growable: false),
+      );
 
+  /// Key bindings changed inside this app (action id -> chord).
+  Map<String, String> get keyOverrides {
+    final raw = _preferences.getString(_keyOverridesKey);
+    if (raw == null) return const {};
     try {
-      final json = jsonDecode(value);
-      if (json is Map<String, dynamic> &&
-          json['chapter'] is String &&
-          json['scene'] is String) {
-        return LastOpenedScene(
-          chapter: json['chapter'] as String,
-          scene: json['scene'] as String,
-        );
+      final json = jsonDecode(raw);
+      if (json is Map) {
+        return {
+          for (final e in json.entries)
+            if (e.key is String && e.value is String) e.key as String: e.value as String,
+        };
       }
-    } on FormatException {
-      return null;
-    }
-    return null;
+    } catch (_) {}
+    return const {};
   }
 
-  Future<void> setLastOpenedScene(
-    String folderPath,
-    LastOpenedScene scene,
-  ) {
-    return _preferences.setString(
-      _lastSceneKey(folderPath),
-      jsonEncode({'chapter': scene.chapter, 'scene': scene.scene}),
-    );
-  }
-
-  String _lastSceneKey(String folderPath) =>
-      'lastOpenedScene.${base64Url.encode(utf8.encode(folderPath))}';
+  Future<void> setKeyOverrides(Map<String, String> value) =>
+      _preferences.setString(_keyOverridesKey, jsonEncode(value));
 }

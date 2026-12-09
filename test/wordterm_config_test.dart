@@ -23,7 +23,7 @@ void main() {
     expect(config.themeId, 'ocean');
     expect(config.keys['switch_pane'], 'f4');
     expect(config.keys['screenwriter'], 'ctrl+f');
-    expect(config.keys['help'], 'f1');
+    expect(config.keys['help'], 'ctrl+h');
     expect(config.keys, isNot(contains('unknown_action')));
     expect(config.themeOverrides['ocean']?['editor_background'], '#123456');
     expect(config.resolveTheme()['editor_background'], 0xFF123456);
@@ -34,17 +34,17 @@ void main() {
 
     expect(config.authorName, 'Writer');
     expect(config.themeId, 'default');
-    expect(config.keys['switch_pane'], 'f3');
-    expect(config.keys['screenwriter'], 'f11');
+    expect(config.keys['switch_pane'], 'tab');
+    expect(config.keys['screenwriter'], 'ctrl+0');
   });
 
   test('ignores invalid and conflicting Wordterm hotkeys with a warning', () {
     final config = WordtermConfig.parse(
-      '[keys]\nscreenwriter = "esc"\nhelp = "f3"\n',
+      '[keys]\nscreenwriter = "esc"\nhelp = "tab"\n',
     );
 
-    expect(config.keys['screenwriter'], 'f11');
-    expect(config.keys['help'], 'f1');
+    expect(config.keys['screenwriter'], 'ctrl+0');
+    expect(config.keys['help'], 'ctrl+h');
     expect(config.warning, contains('Ignored key binding'));
   });
 

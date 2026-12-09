@@ -1,43 +1,10 @@
-import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'settings/app_settings.dart';
 import 'settings/theme_config.dart';
 import 'settings/wordterm_theme.dart';
 import 'settings/wordterm_config.dart';
-import 'storage/ios_project_source.dart';
-import 'storage/io_project_source.dart';
-import 'storage/android_saf_project_source.dart';
-import 'storage/project_source.dart';
-import 'ui/project_screen.dart';
-
-// Platform-aware directory picker
-/// Opens a platform-specific folder picker dialog.
-///
-/// On Android, uses the Android Storage Access Framework.
-/// On iOS, uses UIDocumentPickerViewController.
-/// On macOS and other desktop platforms, uses the native file dialog.
-Future<String?> _pickFolder() async {
-  if (defaultTargetPlatform == TargetPlatform.android) {
-    return null; // Handled by AndroidSafProjectSource
-  }
-  if (defaultTargetPlatform == TargetPlatform.iOS) {
-    return null; // Handled by IosProjectSource
-  }
-  // Desktop platforms: use file_selector's getDirectoryPath
-  try {
-    final path = await getDirectoryPath();
-    if (path != null) {
-      return path;
-    }
-    // If getDirectoryPath returns null, fall back to dialog
-    return null;
-  } catch (e) {
-    // If there's an error (e.g., no window context), fall back to direct path selection
-    return null;
-  }
-}
+import 'ui/workspace_screen.dart';
 
 void main() {
   runApp(const WordtermGuiApp());
@@ -46,15 +13,11 @@ void main() {
 class WordtermGuiApp extends StatefulWidget {
   const WordtermGuiApp({
     super.key,
-    this.projectSource,
-    this.folderPicker,
     this.settings,
     this.wordtermConfig,
     this.themeConfLoader,
   });
 
-  final ProjectSource? projectSource;
-  final Future<String?> Function()? folderPicker;
   final AppSettings? settings;
   final WordtermConfig? wordtermConfig;
   final Future<String?> Function()? themeConfLoader;
@@ -101,7 +64,6 @@ class _WordtermGuiAppState extends State<WordtermGuiApp> {
           overrides:
               wordtermConfig.themeOverrides[settings.themeId] ?? const {},
         );
-        final source = widget.projectSource ?? _defaultProjectSource();
 
         return MaterialApp(
           title: 'Wordterm',
@@ -112,10 +74,7 @@ class _WordtermGuiAppState extends State<WordtermGuiApp> {
             AppAppearance.light => ThemeMode.light,
             AppAppearance.dark => ThemeMode.dark,
           },
-          home: ProjectScreen(
-            source: source,
-            folderPicker:
-                widget.folderPicker ?? () => _pickProjectFolder(source),
+          home: WorkspaceScreen(
             settings: settings,
             wordtermConfig: wordtermConfig,
             themeWarnings: palette.warnings,
@@ -190,17 +149,4 @@ ThemeData _buildTheme(Brightness brightness, ThemePalette palette) {
     ],
     useMaterial3: true,
   );
-}
-
-ProjectSource _defaultProjectSource() => switch (defaultTargetPlatform) {
-      TargetPlatform.android => const AndroidSafProjectSource(),
-      TargetPlatform.iOS => const IosProjectSource(),
-      _ => const IoProjectSource(),
-    };
-
-Future<String?> _pickProjectFolder(ProjectSource source) {
-  if (source is AndroidSafProjectSource) return source.pickProjectFolder();
-  if (source is IosProjectSource) return source.pickProjectFolder();
-  // Desktop platforms: use file_selector's getDirectoryPath
-  return _pickFolder();
 }
