@@ -981,6 +981,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   }
 
   Widget _projectScaffold(Workspace ws, Widget editor, Widget navigator, bool narrow) {
+    final compact = MediaQuery.sizeOf(context).width < 600; // phones: fewer icons
+    final hasSel = _selected != null;
     return Scaffold(
       key: _scaffoldKey,
       drawer: narrow ? Drawer(child: SafeArea(child: navigator)) : null,
@@ -1022,16 +1024,65 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               PopupMenuItem(value: 'sub', child: Text('New sub-chapter')),
             ],
           ),
+          if (!compact) ...[
+            IconButton(
+              tooltip: 'Move up (${_hint('move_up')})',
+              icon: const Icon(Icons.arrow_upward),
+              onPressed: hasSel ? () => _moveStep(-1) : null,
+            ),
+            IconButton(
+              tooltip: 'Move down (${_hint('move_down')})',
+              icon: const Icon(Icons.arrow_downward),
+              onPressed: hasSel ? () => _moveStep(1) : null,
+            ),
+            IconButton(
+              tooltip: 'Outdent (${_hint('outdent')})',
+              icon: const Icon(Icons.format_indent_decrease),
+              onPressed: hasSel ? () => _indent(true) : null,
+            ),
+            IconButton(
+              tooltip: 'Indent into the chapter above (${_hint('indent')})',
+              icon: const Icon(Icons.format_indent_increase),
+              onPressed: hasSel ? () => _indent(false) : null,
+            ),
+          ],
           IconButton(
             tooltip: 'Delete selected (${_hint('delete')} / Del)',
             icon: const Icon(Icons.delete_outline),
-            onPressed: _selected == null ? null : _delete,
+            onPressed: hasSel ? _delete : null,
           ),
-          IconButton(
-            tooltip: 'Focus mode (${_hint('screenwriter')})',
-            icon: const Icon(Icons.center_focus_strong_outlined),
-            onPressed: () => _setFocusMode(true),
-          ),
+          if (compact)
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              onSelected: (v) {
+                switch (v) {
+                  case 'up':
+                    _moveStep(-1);
+                  case 'down':
+                    _moveStep(1);
+                  case 'outdent':
+                    _indent(true);
+                  case 'indent':
+                    _indent(false);
+                  case 'focus':
+                    _setFocusMode(true);
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'up', enabled: hasSel, child: const Text('Move up')),
+                PopupMenuItem(value: 'down', enabled: hasSel, child: const Text('Move down')),
+                PopupMenuItem(value: 'outdent', enabled: hasSel, child: const Text('Outdent')),
+                PopupMenuItem(value: 'indent', enabled: hasSel, child: const Text('Indent (into chapter above)')),
+                const PopupMenuDivider(),
+                const PopupMenuItem(value: 'focus', child: Text('Focus mode')),
+              ],
+            )
+          else
+            IconButton(
+              tooltip: 'Focus mode (${_hint('screenwriter')})',
+              icon: const Icon(Icons.center_focus_strong_outlined),
+              onPressed: () => _setFocusMode(true),
+            ),
         ],
       ),
       body: Column(

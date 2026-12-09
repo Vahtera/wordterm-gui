@@ -26,3 +26,14 @@ Android (first version)
 - Narrow screens (< 720 dp) show the navigator in a drawer; rows are larger on touch devices.
 - Android back button asks before discarding unsaved changes; going to the background flushes
   the working copy (it is not saved to the original until you press Save).
+
+macOS / iOS / iPadOS (first version, untested)
+- macOS: the app runs *unsandboxed* (entitlements: app-sandbox = false) so a recent project can be
+  reopened after a restart without security-scoped bookmarks. A Mac App Store build would need the
+  sandbox plus bookmarks (the iOS bridge shows how). Cmd acts as Ctrl for the key bindings.
+- iOS/iPadOS: `ios/Runner/AppDelegate.swift` is the same small bridge as on Android (pick a folder in
+  Files, list/read/write/mkdir/delete through NSFileCoordinator, folder remembered as a bookmark).
+  Dart channel name for both: wordterm_gui/folder_store.
+- Needs signing set up in Xcode: open ios/Runner.xcworkspace (or macos/Runner.xcworkspace), select the
+  Runner target > Signing & Capabilities, choose your Team and use a unique bundle identifier.
+  The iPad needs Developer Mode switched on. Then: flutter run -d macos / flutter run -d <iPad name>.

@@ -19,19 +19,17 @@ bool get isAndroid => Platform.isAndroid;
 bool get isMobile => Platform.isAndroid || Platform.isIOS;
 
 /// Why projects cannot be opened on this platform yet, or null if they can.
-String? get unsupportedReason => Platform.isIOS
-    ? 'Opening and saving projects on iOS and iPadOS is not available yet.'
-    : null;
+String? get unsupportedReason => null;
 
-/// Asks for a folder: a path on desktop, a document-tree URI on Android.
+/// Asks for a folder: a path on desktop, an opaque folder handle on Android/iOS.
 Future<String?> pickFolder({String? confirmText}) =>
-    isAndroid ? SafStore.pickFolder() : getDirectoryPath(confirmButtonText: confirmText);
+    isMobile ? SafStore.pickFolder() : getDirectoryPath(confirmButtonText: confirmText);
 
 /// Store for a recent-projects entry (path or "saf:..." text). On Android the
 /// folder's display name is looked up if the entry does not have it yet.
 Future<ProjectStore?> resolveStore(String descriptor) async {
   if (SafStore.isDescriptor(descriptor)) return SafStore.decode(descriptor)?.withResolvedName();
-  if (isAndroid && descriptor.startsWith('content://')) {
+  if (Platform.isAndroid && descriptor.startsWith('content://')) {
     return SafStore(descriptor).withResolvedName();
   }
   return DirStore(descriptor);
@@ -39,7 +37,7 @@ Future<ProjectStore?> resolveStore(String descriptor) async {
 
 /// A store for a folder just returned by [pickFolder].
 Future<ProjectStore> storeForPicked(String picked) async =>
-    isAndroid ? SafStore(picked).withResolvedName() : DirStore(picked);
+    isMobile ? SafStore(picked).withResolvedName() : DirStore(picked);
 
 /// Equal for entries that point at the same project (they can differ in the
 /// saved folder name only).
@@ -55,7 +53,7 @@ String labelForDescriptor(String descriptor) {
 
 /// Secondary line for a recent-projects entry.
 String detailForDescriptor(String descriptor) =>
-    SafStore.isDescriptor(descriptor) ? 'Android folder' : descriptor;
+    SafStore.isDescriptor(descriptor) ? 'Folder on this device' : descriptor;
 
 /// Is the recent entry obviously gone? (Only checkable for plain folders.)
 bool descriptorMissing(String descriptor) =>
@@ -64,7 +62,7 @@ bool descriptorMissing(String descriptor) =>
 /// Creates the project folder [name] inside [parent] (a path, or on Android the
 /// tree URI of the picked folder) and returns a store for it.
 Future<ProjectStore> createProjectFolder(String parent, String name) async {
-  if (isAndroid) return SafStore.createChild(parent, name);
+  if (isMobile) return SafStore.createChild(parent, name);
   if (!Directory(parent).existsSync()) {
     throw ProjectException('The folder does not exist: $parent');
   }

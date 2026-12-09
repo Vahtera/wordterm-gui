@@ -13,7 +13,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.Executors
 
-private const val SAF_CHANNEL = "wordterm_gui/android_saf"
+private const val SAF_CHANNEL = "wordterm_gui/folder_store"
 private const val PICK_FOLDER_REQUEST = 49031
 private const val DIR_MIME = DocumentsContract.Document.MIME_TYPE_DIR
 

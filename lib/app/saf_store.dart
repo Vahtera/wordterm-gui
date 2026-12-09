@@ -6,13 +6,14 @@ import 'package:flutter/services.dart';
 import '../core/errors.dart';
 import '../core/store.dart';
 
-/// A project folder reached through Android's Storage Access Framework: a
-/// picked folder ([treeUri]) plus, optionally, a sub-folder inside it ([base]).
-/// Needs the native bridge in MainActivity.kt.
+/// A project folder on a phone or tablet, reached through a native bridge with
+/// the same few calls on both platforms: Android's Storage Access Framework
+/// (MainActivity.kt) and an iOS security-scoped bookmark (AppDelegate.swift).
+/// [treeUri] identifies the picked folder; [base] is an optional sub-folder.
 class SafStore implements ProjectStore {
   SafStore(this.treeUri, {this.base = '', this.name = ''});
 
-  static const MethodChannel _channel = MethodChannel('wordterm_gui/android_saf');
+  static const MethodChannel _channel = MethodChannel('wordterm_gui/folder_store');
 
   final String treeUri;
 

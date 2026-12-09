@@ -47,9 +47,5 @@
 	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>external-access</string>
-	</array>
 </dict>
 </plist>
