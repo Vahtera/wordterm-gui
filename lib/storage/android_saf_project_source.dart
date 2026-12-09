@@ -55,6 +55,32 @@ class AndroidSafProjectSource implements ProjectSource {
   }
 
   @override
+  Future<void> writeFileAsText(String filePath, String content) async {
+    final location = _decodeLocation(filePath);
+    final treeUri = location.treeUri;
+    final segments = location.segments;
+
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'writeFile',
+        {
+          'treeUri': treeUri,
+          'segments': segments,
+          'content': content,
+        },
+      );
+      if (result != true) {
+        throw ProjectSourceException('Failed to write file: $filePath');
+      }
+    } on PlatformException catch (error) {
+      if (error.code == 'not_found') {
+        throw ProjectFileNotFoundException(filePath);
+      }
+      throw ProjectSourceException(error.message ?? 'Could not write file.');
+    }
+  }
+
+  @override
   Future<String> findProjectJson(String folderPath) async {
     final jsonFiles = (await listFiles(folderPath))
         .where((file) => p.extension(file) == '.json')
@@ -81,9 +107,116 @@ class AndroidSafProjectSource implements ProjectSource {
   }
 
   @override
-  String sceneFilePath(String projectFolder, Chapter chapter, Scene scene) {
+  String sceneFilePath(
+    String projectFolder,
+    Chapter chapter,
+    Scene scene,
+  ) {
     final folder = resolveChildPath(projectFolder, chapter.name);
     return resolveChildPath(folder, '${scene.file}.txt');
+  }
+
+  @override
+  Future<void> createDirectory(String folderPath) async {
+    final location = _decodeLocation(folderPath);
+    final segments = location.segments;
+
+    if (segments.isEmpty) {
+      throw ProjectSourceException('Cannot create root directory.');
+    }
+
+    try {
+      // Find parent and create directory
+      final parentSegments = segments.sublist(0, segments.length - 1);
+      final dirName = segments.last;
+
+      await _channel.invokeMethod<bool>(
+        'createDirectory',
+        {
+          'treeUri': location.treeUri,
+          'segments': [...parentSegments, dirName],
+        },
+      );
+    } on PlatformException catch (error) {
+      throw ProjectSourceException(error.message ?? 'Could not create directory.');
+    }
+  }
+
+  @override
+  Future<void> deleteFile(String filePath) async {
+    final location = _decodeLocation(filePath);
+
+    try {
+      await _channel.invokeMethod<bool>(
+        'deleteFile',
+        {
+          'treeUri': location.treeUri,
+          'segments': location.segments,
+        },
+      );
+    } on PlatformException catch (error) {
+      if (error.code == 'not_found') {
+        throw ProjectFileNotFoundException(filePath);
+      }
+      throw ProjectSourceException(error.message ?? 'Could not delete file.');
+    }
+  }
+
+  @override
+  Future<void> deleteDirectory(String folderPath, {bool recursive = false}) async {
+    final location = _decodeLocation(folderPath);
+
+    try {
+      await _channel.invokeMethod<bool>(
+        'deleteDirectory',
+        {
+          'treeUri': location.treeUri,
+          'segments': location.segments,
+        },
+      );
+    } on PlatformException catch (error) {
+      throw ProjectSourceException(error.message ?? 'Could not delete directory.');
+    }
+  }
+
+  @override
+  Future<void> renameFile(String oldPath, String newPath) async {
+    final oldLocation = _decodeLocation(oldPath);
+    final newLocation = _decodeLocation(newPath);
+
+    try {
+      await _channel.invokeMethod<bool>(
+        'renameFile',
+        {
+          'oldTreeUri': oldLocation.treeUri,
+          'oldSegments': oldLocation.segments,
+          'newTreeUri': newLocation.treeUri,
+          'newSegments': newLocation.segments,
+        },
+      );
+    } on PlatformException catch (error) {
+      throw ProjectSourceException(error.message ?? 'Could not rename file.');
+    }
+  }
+
+  @override
+  Future<void> renameDirectory(String oldPath, String newPath) async {
+    final oldLocation = _decodeLocation(oldPath);
+    final newLocation = _decodeLocation(newPath);
+
+    try {
+      await _channel.invokeMethod<bool>(
+        'renameDirectory',
+        {
+          'oldTreeUri': oldLocation.treeUri,
+          'oldSegments': oldLocation.segments,
+          'newTreeUri': newLocation.treeUri,
+          'newSegments': newLocation.segments,
+        },
+      );
+    } on PlatformException catch (error) {
+      throw ProjectSourceException(error.message ?? 'Could not rename directory.');
+    }
   }
 
   static _SafLocation _decodeLocation(String value) {

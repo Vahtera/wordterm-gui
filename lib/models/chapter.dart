@@ -27,4 +27,9 @@ class Chapter {
 
   final String name;
   final List<Scene> scenes;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'scenes': scenes.map((s) => s.toJson()).toList(),
+      };
 }

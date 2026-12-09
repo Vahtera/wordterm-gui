@@ -49,6 +49,15 @@ class Project {
 
   static const supportedFormatVersion = 1;
 
+  Map<String, dynamic> toJson() => {
+        'format_version': formatVersion,
+        'name': name,
+        'author': author,
+        'author_info': authorInfo,
+        if (lastOpenedScene != null) 'last_opened_scene': lastOpenedScene!.toJson(),
+        'chapters': chapters.map((c) => c.toJson()).toList(),
+      };
+
   static String _optionalString(Map<String, dynamic> json, String key) {
     final value = json[key];
     if (value == null) {
@@ -86,4 +95,9 @@ class LastOpenedScene {
 
   final String chapter;
   final String scene;
+
+  Map<String, dynamic> toJson() => {
+        'chapter': chapter,
+        'scene': scene,
+      };
 }

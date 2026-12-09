@@ -31,6 +31,13 @@ class IoProjectSource implements ProjectSource {
   }
 
   @override
+  Future<void> writeFileAsText(String filePath, String content) async {
+    final file = File(filePath);
+    await file.parent.create(recursive: true);
+    await file.writeAsString(content, encoding: utf8);
+  }
+
+  @override
   Future<String> findProjectJson(String folderPath) async {
     final jsonFiles = (await listFiles(folderPath))
         .where((file) => p.extension(file) == '.json')
@@ -52,6 +59,47 @@ class IoProjectSource implements ProjectSource {
     Scene scene,
   ) =>
       resolveSceneFilePath(projectFolder, chapter, scene);
+
+  @override
+  Future<void> createDirectory(String folderPath) async {
+    await Directory(folderPath).create(recursive: true);
+  }
+
+  @override
+  Future<void> deleteFile(String filePath) async {
+    final file = File(filePath);
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
+
+  @override
+  Future<void> deleteDirectory(String folderPath, {bool recursive = false}) async {
+    final dir = Directory(folderPath);
+    if (await dir.exists()) {
+      if (recursive) {
+        await dir.delete(recursive: true);
+      } else {
+        await dir.delete();
+      }
+    }
+  }
+
+  @override
+  Future<void> renameFile(String oldPath, String newPath) async {
+    final oldFile = File(oldPath);
+    if (await oldFile.exists()) {
+      await oldFile.rename(newPath);
+    }
+  }
+
+  @override
+  Future<void> renameDirectory(String oldPath, String newPath) async {
+    final oldDir = Directory(oldPath);
+    if (await oldDir.exists()) {
+      await oldDir.rename(newPath);
+    }
+  }
 }
 
 String resolveSceneFilePath(

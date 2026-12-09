@@ -8,10 +8,11 @@ import 'package:path/path.dart' as p;
 
 import '../models/project.dart';
 import '../models/word_count.dart';
+import '../services/project_service.dart';
 import '../settings/app_settings.dart';
 import '../settings/wordterm_theme.dart';
-import '../storage/project_source.dart';
 import '../settings/wordterm_config.dart';
+import '../storage/project_source.dart';
 import 'reader_settings_dialog.dart';
 
 class ProjectScreen extends StatefulWidget {
@@ -52,6 +53,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
   bool _sceneFileMissing = false;
   bool _focusMode = false;
   bool _mobileShowingReader = false;
+  bool _isProgrammaticallyUpdatingText = false;
   double _navigatorWidth = 280;
   int? _navigatorCursorChapter;
   int? _navigatorCursorScene;
@@ -62,6 +64,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
   late final FocusNode _readerFocusNode = FocusNode(
     debugLabel: 'Wordterm reader pane',
   );
+  late final TextEditingController _sceneTextController = TextEditingController();
   late final Future<AppSettings> _settingsFuture;
   AppSettings? _settings;
 
@@ -71,6 +74,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
     _settingsFuture = widget.settings == null
         ? AppSettings.load()
         : Future<AppSettings>.value(widget.settings!);
+    _sceneTextController.addListener(_onSceneTextChanged);
     unawaited(_loadRecentProjects());
   }
 
@@ -95,9 +99,18 @@ class _ProjectScreenState extends State<ProjectScreen> {
 
   @override
   void dispose() {
+    _sceneTextController.removeListener(_onSceneTextChanged);
     _navigatorFocusNode.dispose();
     _readerFocusNode.dispose();
+    _sceneTextController.dispose();
     super.dispose();
+  }
+
+  void _onSceneTextChanged() {
+    if (_isProgrammaticallyUpdatingText) return;
+    setState(() {
+      _sceneText = _sceneTextController.text;
+    });
   }
 
   Future<void> _showReaderSettings() async {
@@ -229,6 +242,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
       showStatusLine: !focusMode,
       themeWarnings: widget.themeWarnings,
       configWarning: widget.wordtermConfig.warning,
+      sceneTextController: _sceneTextController,
     );
   }
 
@@ -298,6 +312,13 @@ class _ProjectScreenState extends State<ProjectScreen> {
         _sceneFileMissing = sceneFileMissing;
         _isLoadingScene = false;
       });
+      // Sync the controller's text after state update
+      _isProgrammaticallyUpdatingText = true;
+      _sceneTextController.text = _sceneText;
+      _sceneTextController.selection = TextSelection.fromPosition(
+        TextPosition(offset: _sceneText.length),
+      );
+      _isProgrammaticallyUpdatingText = false;
     } catch (error) {
       _showError(_projectError(error));
     } finally {
@@ -430,6 +451,14 @@ class _ProjectScreenState extends State<ProjectScreen> {
         _sceneFileMissing = content.missing;
         _isLoadingScene = false;
       });
+      // Sync the controller's text after state update
+      _isProgrammaticallyUpdatingText = true;
+      _sceneTextController.text = _sceneText;
+      // Reset cursor to beginning
+      _sceneTextController.selection = TextSelection.fromPosition(
+        TextPosition(offset: 0),
+      );
+      _isProgrammaticallyUpdatingText = false;
     } catch (error) {
       if (!mounted) {
         return;
@@ -439,6 +468,12 @@ class _ProjectScreenState extends State<ProjectScreen> {
         _isLoadingScene = false;
         _errorMessage = 'Could not read this scene: $error';
       });
+      _isProgrammaticallyUpdatingText = true;
+      _sceneTextController.text = '';
+      _sceneTextController.selection = TextSelection.fromPosition(
+        TextPosition(offset: 0),
+      );
+      _isProgrammaticallyUpdatingText = false;
     }
   }
 
@@ -447,6 +482,92 @@ class _ProjectScreenState extends State<ProjectScreen> {
       return;
     }
     setState(() => _errorMessage = message);
+  }
+
+  Future<void> _saveScene() async {
+    final project = _project;
+    final folder = _projectFolder;
+    if (project == null || folder == null) return;
+
+    final chapter = project.chapters[_selectedChapterIndex!];
+    final scene = chapter.scenes[_selectedSceneIndex!];
+    final chapterName = chapter.name;
+
+    try {
+      final projectFile = ProjectFile(
+        path: folder,
+        project: project,
+        source: widget.source,
+      );
+      await projectFile.writeScene(chapterName, scene, _sceneText);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Saved')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error saving: $error')),
+      );
+    }
+  }
+
+  Future<void> _createNewProject(String name, String author) async {
+    final parentFolder = await widget.folderPicker();
+    if (parentFolder == null) return;
+
+    try {
+      final creator = ProjectCreator(widget.source);
+      final projectPath = await creator.create(parentFolder, name, author: author);
+      await _loadProject(projectPath);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error creating project: $error')),
+      );
+    }
+  }
+
+  void _showCreateProjectDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        final nameController = TextEditingController();
+        final authorController = TextEditingController();
+        return AlertDialog(
+          title: const Text('New Project'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(labelText: 'Project name'),
+              ),
+              TextField(
+                controller: authorController,
+                decoration: const InputDecoration(labelText: 'Author'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final name = nameController.text.trim();
+                if (name.isNotEmpty) {
+                  Navigator.of(context).pop();
+                  unawaited(_createNewProject(name, authorController.text));
+                }
+              },
+              child: const Text('Create'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -525,6 +646,12 @@ class _ProjectScreenState extends State<ProjectScreen> {
                             : title,
                       ),
                       actions: [
+                        if (project != null)
+                          IconButton(
+                            tooltip: 'Save (Ctrl+S)',
+                            onPressed: _saveScene,
+                            icon: const Icon(Icons.save_outlined),
+                          ),
                         IconButton(
                           tooltip: 'Reading preferences',
                           onPressed: _showReaderSettings,
@@ -555,6 +682,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                           themeWarnings: widget.themeWarnings,
                           onOpenProject: _chooseProjectFolder,
                           onOpenRecent: _loadProject,
+                          onCreateProject: _showCreateProjectDialog,
                         )
                       : _focusMode
                           ? Stack(
@@ -718,6 +846,7 @@ class _ProjectWelcome extends StatelessWidget {
     required this.recentProjects,
     required this.onOpenProject,
     required this.onOpenRecent,
+    required this.onCreateProject,
     this.errorMessage,
     this.configWarning,
     this.themeWarnings = const [],
@@ -726,6 +855,7 @@ class _ProjectWelcome extends StatelessWidget {
   final List<String> recentProjects;
   final VoidCallback onOpenProject;
   final ValueChanged<String> onOpenRecent;
+  final VoidCallback onCreateProject;
   final String? errorMessage;
   final String? configWarning;
   final List<String> themeWarnings;
@@ -756,6 +886,15 @@ class _ProjectWelcome extends StatelessWidget {
                 label: const Text('Open project'),
               ),
             ),
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: onCreateProject,
+                icon: const Icon(Icons.add_outlined),
+                label: const Text('New project...'),
+              ),
+            ),
             if (errorMessage != null) ...[
               const SizedBox(height: 20),
               _NoticeStrip(message: errorMessage!, isError: true),
@@ -774,7 +913,7 @@ class _ProjectWelcome extends StatelessWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.description_outlined),
-                  title: Text(p.basename(folder)),
+                  title: Text(_folderDisplayName(folder)),
                   subtitle: Text(folder,
                       maxLines: 1, overflow: TextOverflow.ellipsis),
                   onTap: () => onOpenRecent(folder),
@@ -883,6 +1022,7 @@ class _ReaderPane extends StatelessWidget {
     required this.showStatusLine,
     required this.themeWarnings,
     required this.configWarning,
+    required this.sceneTextController,
     this.errorMessage,
   });
 
@@ -900,6 +1040,7 @@ class _ReaderPane extends StatelessWidget {
   final List<String> themeWarnings;
   final String? configWarning;
   final String? errorMessage;
+  final TextEditingController sceneTextController;
 
   @override
   Widget build(BuildContext context) {
@@ -941,23 +1082,16 @@ class _ReaderPane extends StatelessWidget {
               ? const Center(child: CircularProgressIndicator())
               : scene == null
                   ? const Center(child: Text('This project has no scenes.'))
-                  : SingleChildScrollView(
-                      scrollDirection:
-                          wordWrap ? Axis.vertical : Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 32,
-                        vertical: 36,
-                      ),
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: wordWrap ? 760 : double.infinity,
-                          ),
-                          child: SelectionArea(
-                            child: Text(
-                              sceneText,
-                              softWrap: wordWrap,
+                  : Column(
+                      children: [
+                        if (wordWrap)
+                          Expanded(
+                            child: TextField(
+                              controller: sceneTextController,
+                              maxLines: null,
+                              expands: true,
+                              keyboardType: TextInputType.multiline,
+                              textCapitalization: TextCapitalization.sentences,
                               style: TextStyle(
                                 fontFamily: typeface == ReaderTypeface.serif
                                     ? 'Noto Serif'
@@ -969,10 +1103,45 @@ class _ReaderPane extends StatelessWidget {
                                 fontSize: fontSize,
                                 height: 1.65,
                               ),
+                              decoration: const InputDecoration(
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                              textAlignVertical: TextAlignVertical.top,
+                            ),
+                          )
+                        else
+                          Expanded(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: TextField(
+                                controller: sceneTextController,
+                                maxLines: null,
+                                expands: true,
+                                keyboardType: TextInputType.multiline,
+                                textCapitalization: TextCapitalization.sentences,
+                                style: TextStyle(
+                                  fontFamily: typeface == ReaderTypeface.serif
+                                      ? 'Noto Serif'
+                                      : 'monospace',
+                                  fontFamilyFallback:
+                                      typeface == ReaderTypeface.serif
+                                          ? const ['serif']
+                                          : const ['monospace'],
+                                  fontSize: fontSize,
+                                  height: 1.65,
+                                ),
+                                decoration: const InputDecoration(
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                ),
+                                textAlignVertical: TextAlignVertical.top,
+                              ),
                             ),
                           ),
-                        ),
-                      ),
+                      ],
                     ),
         ),
         if (showStatusLine)
@@ -1005,6 +1174,79 @@ class _ReaderPane extends StatelessWidget {
         Theme.of(context).extension<WordtermThemeColors>()?.navigatorForeground;
     return color == null ? null : Color(color);
   }
+}
+
+/// Gets a human-readable display name for a folder path.
+/// Handles both regular file paths and Android SAF URIs.
+String _folderDisplayName(String folder) {
+  // Check if it's an Android SAF URI (saf:...)
+  if (folder.startsWith('saf:')) {
+    try {
+      final payload = folder.substring('saf:'.length);
+      final decodedJson =
+          utf8.decode(base64Url.decode(base64Url.normalize(payload)));
+      final decoded = jsonDecode(decodedJson);
+      if (decoded is Map<String, dynamic>) {
+        // Try to get segments - if we have path segments, use the last one
+        final segments = decoded['segments'];
+        if (segments is List && segments.isNotEmpty) {
+          final lastSegment = segments.last;
+          if (lastSegment is String && lastSegment.isNotEmpty) {
+            return lastSegment;
+          }
+        }
+        // Try to get treeUri and extract folder name from it
+        final treeUri = decoded['treeUri'];
+        if (treeUri is String) {
+          // treeUri may be URL-encoded (e.g., primary%3ADocuments)
+          final decodedUri = Uri.decodeComponent(treeUri);
+          // treeUri format: content://com.android.externalstorage.documents/tree/primary:Documents
+          // The display name is after the colon in the document ID portion
+          final parsedUri = Uri.parse(decodedUri);
+          final path = parsedUri.path;
+
+          // The treeUri path looks like: /tree/primary:Documents or /tree/primary:Documents/subfolder
+          // Find the document ID portion (after /tree/)
+          final treeIndex = path.indexOf('/tree/');
+          if (treeIndex != -1) {
+            final docId = path.substring(treeIndex + 6); // Skip "/tree/"
+            if (docId.isNotEmpty) {
+              // The docId format is typically "volume:remote_id1/remote_id2/..."
+              // We want the first part (volume:display_name) and extract the display name
+              final firstSlash = docId.indexOf('/');
+              final firstPart = firstSlash == -1 ? docId : docId.substring(0, firstSlash);
+
+              // firstPart should be like "primary:Documents"
+              final colonIndex = firstPart.indexOf(':');
+              if (colonIndex != -1 && colonIndex + 1 < firstPart.length) {
+                return firstPart.substring(colonIndex + 1);
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {
+      // If we can't decode, return a readable representation
+      // Fall through to other methods
+    }
+    // Show truncated version if we can't decode
+    return folder.length > 30 ? '${folder.substring(0, 30)}...' : folder;
+  }
+
+  // Handle treeUri format without saf: prefix (direct Uri from Android)
+  // May be URL-encoded (e.g., content://.../tree/primary%3ADocuments)
+  final decodedForContent = folder.contains('%') ? Uri.decodeComponent(folder) : folder;
+  if (decodedForContent.startsWith('content://')) {
+    final uri = Uri.parse(decodedForContent);
+    final path = uri.path;
+    final lastSlash = path.lastIndexOf('/');
+    if (lastSlash != -1 && lastSlash + 1 < path.length) {
+      return path.substring(lastSlash + 1);
+    }
+  }
+
+  // Regular file path
+  return p.basename(folder);
 }
 
 class _NoticeStrip extends StatelessWidget {

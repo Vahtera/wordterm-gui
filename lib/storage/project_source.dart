@@ -6,6 +6,8 @@ abstract interface class ProjectSource {
 
   Future<String> readFileAsText(String filePath);
 
+  Future<void> writeFileAsText(String filePath, String content);
+
   Future<String> findProjectJson(String folderPath);
 
   String resolveChildPath(String folderPath, String childName);
@@ -15,6 +17,16 @@ abstract interface class ProjectSource {
     Chapter chapter,
     Scene scene,
   );
+
+  Future<void> createDirectory(String folderPath);
+
+  Future<void> deleteFile(String filePath);
+
+  Future<void> deleteDirectory(String folderPath, {bool recursive = false});
+
+  Future<void> renameFile(String oldPath, String newPath);
+
+  Future<void> renameDirectory(String oldPath, String newPath);
 }
 
 class ProjectFileNotFoundException implements Exception {

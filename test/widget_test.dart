@@ -39,16 +39,17 @@ void main() {
     await _pumpUntilVisible(tester, find.text('Open project'));
 
     await tester.tap(find.text('Open project'));
-    await _pumpUntilVisible(tester, find.text('TÖTTÖRÖÖ'));
+    await _pumpUntilVisible(tester, find.byType(TextField));
 
     expect(find.text('Example'), findsOneWidget);
     expect(
-      find.text('TÖTTÖRÖÖ'),
+      find.byType(TextField),
       findsOneWidget,
     );
-    final readerText = tester.widget<Text>(find.text('TÖTTÖRÖÖ'));
-    expect(readerText.style?.fontFamily, 'Noto Serif');
-    final firstCharacterX = tester.getTopLeft(find.text('TÖTTÖRÖÖ')).dx;
+    final textField = tester.widget<TextField>(find.byType(TextField));
+    expect(textField.style?.fontFamily, 'Noto Serif');
+    expect(textField.controller?.text, 'TÖTTÖRÖÖ');
+    final firstCharacterX = tester.getTopLeft(find.byType(TextField)).dx;
     expect(
       find.text('Scene: 1 words  |  Chapter: 1 words  |  Project: 7 words'),
       findsOneWidget,
@@ -57,8 +58,8 @@ void main() {
     await tester.tap(find.text('Chapter II'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('scene-1-0')));
-    await _pumpUntilVisible(tester, find.text('mapped text'));
-    expect(tester.getTopLeft(find.text('mapped text')).dx, firstCharacterX);
+    await _pumpUntilVisible(tester, find.byType(TextField));
+    expect(tester.getTopLeft(find.byType(TextField)).dx, firstCharacterX);
 
     expect(
       find.text('Scene: 2 words  |  Chapter: 6 words  |  Project: 7 words'),
@@ -356,5 +357,35 @@ class _MemoryProjectSource implements ProjectSource {
       throw ProjectFileNotFoundException(filePath);
     }
     return contents;
+  }
+
+  @override
+  Future<void> writeFileAsText(String filePath, String content) async {
+    // In-memory implementation
+  }
+
+  @override
+  Future<void> createDirectory(String folderPath) async {
+    // In-memory implementation
+  }
+
+  @override
+  Future<void> deleteFile(String filePath) async {
+    // In-memory implementation
+  }
+
+  @override
+  Future<void> deleteDirectory(String folderPath, {bool recursive = false}) async {
+    // In-memory implementation
+  }
+
+  @override
+  Future<void> renameFile(String oldPath, String newPath) async {
+    // In-memory implementation
+  }
+
+  @override
+  Future<void> renameDirectory(String oldPath, String newPath) async {
+    // In-memory implementation
   }
 }

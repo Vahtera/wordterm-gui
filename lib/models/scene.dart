@@ -18,6 +18,11 @@ class Scene {
 
   final String name;
   final String file;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'file': file,
+      };
 }
 
 String _requiredString(Map<String, dynamic> json, String key, String context) {

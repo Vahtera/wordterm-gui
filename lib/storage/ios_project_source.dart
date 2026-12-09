@@ -64,6 +64,29 @@ class IosProjectSource implements ProjectSource {
   }
 
   @override
+  Future<void> writeFileAsText(String filePath, String content) async {
+    final location = _decodeLocation(filePath);
+    try {
+      final bytes = content.codeUnits;
+      final result = await _channel.invokeMethod<Uint8List>(
+        'writeFile',
+        {
+          'location': location.toMap(),
+          'content': bytes,
+        },
+      );
+      if (result == null) {
+        throw ProjectSourceException('Failed to write file: $filePath');
+      }
+    } on PlatformException catch (error) {
+      if (error.code == 'not_found') {
+        throw ProjectFileNotFoundException(filePath);
+      }
+      throw ProjectSourceException(error.message ?? 'Could not write file.');
+    }
+  }
+
+  @override
   Future<String> findProjectJson(String folderPath) async {
     final jsonFiles = (await listFiles(folderPath))
         .where((file) => p.extension(file) == '.json')
@@ -98,6 +121,31 @@ class IosProjectSource implements ProjectSource {
   ) {
     final folder = resolveChildPath(projectFolder, chapter.name);
     return resolveChildPath(folder, '${scene.file}.txt');
+  }
+
+  @override
+  Future<void> createDirectory(String folderPath) {
+    throw UnimplementedError('createDirectory not implemented for iOS');
+  }
+
+  @override
+  Future<void> deleteFile(String filePath) {
+    throw UnimplementedError('deleteFile not implemented for iOS');
+  }
+
+  @override
+  Future<void> deleteDirectory(String folderPath, {bool recursive = false}) {
+    throw UnimplementedError('deleteDirectory not implemented for iOS');
+  }
+
+  @override
+  Future<void> renameFile(String oldPath, String newPath) {
+    throw UnimplementedError('renameFile not implemented for iOS');
+  }
+
+  @override
+  Future<void> renameDirectory(String oldPath, String newPath) {
+    throw UnimplementedError('renameDirectory not implemented for iOS');
   }
 
   static _IosLocation _decodeLocation(String value) {
