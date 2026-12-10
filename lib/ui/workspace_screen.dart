@@ -21,6 +21,7 @@ import 'dialogs.dart';
 import 'editor_pane.dart';
 import 'key_bindings_dialog.dart';
 import 'key_utils.dart';
+import 'nextcloud_dialogs.dart';
 import 'navigator_pane.dart';
 import 'notifier_builder.dart';
 import 'reader_settings_dialog.dart';
@@ -184,7 +185,13 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       _toast('The folder no longer exists: $descriptor');
       return;
     }
-    final store = await platform.resolveStore(descriptor);
+    final ProjectStore? store;
+    try {
+      store = await platform.resolveStore(descriptor);
+    } on ProjectException catch (e) {
+      _toast(e.message);
+      return;
+    }
     if (store == null) {
       _toast('This recent entry cannot be opened any more.');
       return;
@@ -201,6 +208,15 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     try {
       final picked = await platform.pickFolder(confirmText: 'Open project');
       if (picked != null) await _openStore(await platform.storeForPicked(picked));
+    } on ProjectException catch (e) {
+      _toast(e.message);
+    }
+  }
+
+  Future<void> _openNextcloud() async {
+    try {
+      final store = await openFromNextcloud(context, _settings);
+      if (store != null) await _openStore(store);
     } on ProjectException catch (e) {
       _toast(e.message);
     }
@@ -775,6 +791,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             menuChildren: [
               _item('New project…', () => unawaited(_newProject()), hint: 'Ctrl+N'),
               _item('Open project…', () => unawaited(_chooseAndOpen()), hint: 'Ctrl+O'),
+              _item('Open from Nextcloud…', () => unawaited(_openNextcloud())),
               SubmenuButton(
                 menuChildren: recent.isEmpty
                     ? [_item('(none)', null)]
@@ -887,6 +904,11 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                           onPressed: _chooseAndOpen,
                           icon: const Icon(Icons.folder_open),
                           label: const Text('Open project…'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _openNextcloud,
+                          icon: const Icon(Icons.cloud_outlined),
+                          label: const Text('Open from Nextcloud…'),
                         ),
                         OutlinedButton.icon(
                           onPressed: _newProject,

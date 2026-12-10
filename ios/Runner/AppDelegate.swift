@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
   // File Provider folders (iCloud, Nextcloud, ...) can be slow: never block the UI thread.
   private let queue = DispatchQueue(label: "wordterm.folder-store", qos: .userInitiated)
   private var roots: [String: URL] = [:] // only used on `queue`
+  private var access: [String: Bool] = [:] // did startAccessing... succeed? (for diagnostics)
 
   override func application(
     _ application: UIApplication,
@@ -65,9 +66,22 @@ import UniformTypeIdentifiers
     guard let args = call.arguments as? [String: Any], let tree = args["treeUri"] as? String else {
       throw StoreError.invalid("Missing folder.")
     }
-    let parts = try segments((args["path"] as? String) ?? "")
+    let rawPath = (args["path"] as? String) ?? ""
+    let parts = try segments(rawPath)
     let root = try rootURL(tree)
-    switch call.method {
+    do {
+      return try run(call.method, args, root, parts)
+    } catch let error as StoreError {
+      throw error
+    } catch {
+      let where_ = rawPath.isEmpty ? "the project folder" : rawPath
+      throw StoreError.failed(
+        "\(call.method) \(where_): \(describe(error))\n[\(diagnose(location(root, parts), access[tree]))]")
+    }
+  }
+
+  private func run(_ method: String, _ args: [String: Any], _ root: URL, _ parts: [String]) throws -> Any? {
+    switch method {
     case "list":
       return try list(root, parts)
     case "displayName":
@@ -89,6 +103,38 @@ import UniformTypeIdentifiers
     default:
       return FlutterMethodNotImplemented
     }
+  }
+
+  /// "message (Domain code)" plus the underlying error, so a failure can be diagnosed from a screenshot.
+  private func describe(_ error: Error) -> String {
+    let ns = error as NSError
+    var text = "\(ns.localizedDescription) (\(ns.domain) \(ns.code))"
+    if let inner = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
+      text += " <- \(inner.domain) \(inner.code)"
+    }
+    return text
+  }
+
+  /// Facts about a location, appended to errors so one screenshot shows what the
+  /// system reports for it (existence, cloud placeholder state, access granted).
+  private func diagnose(_ url: URL, _ accessGranted: Bool?) -> String {
+    var isDir: ObjCBool = false
+    let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+    let values = try? url.resourceValues(forKeys: [
+      .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey,
+    ])
+    var statError = "-"
+    do {
+      _ = try url.resourceValues(forKeys: [.isDirectoryKey])
+    } catch {
+      let ns = error as NSError
+      statError = "\(ns.domain) \(ns.code)"
+    }
+    let readable = FileManager.default.isReadableFile(atPath: url.path)
+    let access = accessGranted.map { $0 ? "yes" : "NO" } ?? "unknown"
+    let ubiquitous = values?.isUbiquitousItem.map { $0 ? "yes" : "no" } ?? "?"
+    let download = values?.ubiquitousItemDownloadingStatus?.rawValue ?? "-"
+    return "exists=\(exists) folder=\(isDir.boolValue) readable=\(readable) stat=\(statError) access=\(access) icloud=\(ubiquitous) download=\(download) path=\(url.path)"
   }
 
   // MARK: - Folder picker
@@ -128,13 +174,23 @@ import UniformTypeIdentifiers
 
   private func rootURL(_ tree: String) throws -> URL {
     if let url = roots[tree] { return url }
+    if tree.hasPrefix("session:") {
+      throw StoreError.failed(
+        "This folder was only available during the previous session. Pick it again.")
+    }
     let encoded = tree.hasPrefix("bookmark:") ? String(tree.dropFirst("bookmark:".count)) : tree
     guard let data = Data(base64Encoded: encoded) else {
       throw StoreError.invalid("Invalid folder reference.")
     }
     var stale = false
-    let url = try URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
-    _ = url.startAccessingSecurityScopedResource() // kept open while the app runs
+    let url: URL
+    do {
+      url = try URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+    } catch {
+      throw StoreError.failed(
+        "Could not reopen the remembered folder: \(describe(error)). Pick the folder again.")
+    }
+    access[tree] = url.startAccessingSecurityScopedResource() // kept open while the app runs
     roots[tree] = url
     return url
   }
@@ -176,10 +232,6 @@ import UniformTypeIdentifiers
   private func list(_ root: URL, _ parts: [String]) throws -> [[String: Any]] {
     let base = location(root, parts)
     let fm = FileManager.default
-    var isDir: ObjCBool = false
-    guard fm.fileExists(atPath: base.path, isDirectory: &isDir), isDir.boolValue else {
-      throw StoreError.notFound(parts.last ?? base.lastPathComponent)
-    }
     var out: [[String: Any]] = []
     func walk(_ dir: URL, _ prefix: String) throws {
       let items = try fm.contentsOfDirectory(
@@ -192,20 +244,21 @@ import UniformTypeIdentifiers
         if directory { try walk(item, rel) }
       }
     }
-    try coordinatedRead(base) { try walk($0, "") }
+    // No existence pre-check: let the system report the real error (and
+    // diagnose() adds what it knows). File Provider folders can answer
+    // fileExists wrongly until their contents have been requested.
+    try coordinatedRead(base) { u in
+      try walk(u, "")
+    }
     return out
   }
 
   private func read(_ root: URL, _ parts: [String]) throws -> Data {
     guard !parts.isEmpty else { throw StoreError.invalid("A file name is required.") }
     let url = location(root, parts)
+    // No existence pre-check (see list): the read itself reports what is wrong.
     return try coordinatedRead(url) { u in
-      var isDir: ObjCBool = false
-      guard FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir) else {
-        throw StoreError.notFound(parts.joined(separator: "/"))
-      }
-      if isDir.boolValue { throw StoreError.notFound("\(parts.joined(separator: "/")) is a folder") }
-      return try Data(contentsOf: u)
+      try Data(contentsOf: u)
     }
   }
 
@@ -253,17 +306,26 @@ extension AppDelegate: UIDocumentPickerDelegate {
       result?(nil)
       return
     }
-    let accessing = url.startAccessingSecurityScopedResource()
-    defer {
-      if accessing { url.stopAccessingSecurityScopedResource() }
+    let granted = url.startAccessingSecurityScopedResource() // stays open for this session
+    // Remember the folder as a bookmark. Some File Provider folders refuse a
+    // bookmark; then it only works for this session (the token says so).
+    var token = "session:\(UUID().uuidString)"
+    for options in [URL.BookmarkCreationOptions(), URL.BookmarkCreationOptions.minimalBookmark] {
+      if let bookmark = try? url.bookmarkData(
+        options: options, includingResourceValuesForKeys: nil, relativeTo: nil)
+      {
+        token = "bookmark:\(bookmark.base64EncodedString())"
+        break
+      }
     }
-    do {
-      let bookmark = try url.bookmarkData(
-        options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
-      result?("bookmark:\(bookmark.base64EncodedString())")
-    } catch {
-      result?(FlutterError(code: "bookmark_error", message: error.localizedDescription, details: nil))
+    // Use the picked URL directly for the rest of this session, so File
+    // Provider folders do not depend on resolving the bookmark again.
+    let finalToken = token
+    queue.async { [weak self] in
+      self?.roots[finalToken] = url
+      self?.access[finalToken] = granted
     }
+    result?(finalToken)
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {

@@ -21,6 +21,8 @@ class AppSettings {
   static const _navigatorWidthKey = 'navigatorWidth';
   static const _reopenLastProjectKey = 'reopenLastProject';
   static const _keyOverridesKey = 'keyOverrides';
+  static const _davServerKey = 'davServer';
+  static const _davUserKey = 'davUser';
 
   final SharedPreferences _preferences;
 
@@ -103,6 +105,15 @@ class AppSettings {
         _recentProjectsKey,
         recentProjects.where((p) => p != folderPath).toList(growable: false),
       );
+
+  /// The Nextcloud account used last (the password is in secure storage).
+  String get davServer => _preferences.getString(_davServerKey) ?? '';
+  String get davUser => _preferences.getString(_davUserKey) ?? '';
+
+  Future<void> setDavAccount(String server, String user) async {
+    await _preferences.setString(_davServerKey, server);
+    await _preferences.setString(_davUserKey, user);
+  }
 
   /// Key bindings changed inside this app (action id -> chord).
   Map<String, String> get keyOverrides {

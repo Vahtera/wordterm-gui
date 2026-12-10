@@ -6,9 +6,14 @@ import 'fs_util.dart';
 
 /// One entry of a project folder, path relative to the project root, "/"-separated.
 class StoreEntry {
-  const StoreEntry(this.path, {required this.isDir});
+  const StoreEntry(this.path, {required this.isDir, this.fingerprint});
   final String path;
   final bool isDir;
+
+  /// Opaque value that changes whenever the file's content changes (a WebDAV
+  /// ETag). Stores that have one let the session skip re-downloading files
+  /// that did not change; null means "unknown, compare the content".
+  final String? fingerprint;
 }
 
 /// Where the *original* project lives: a normal folder on desktop, an Android
