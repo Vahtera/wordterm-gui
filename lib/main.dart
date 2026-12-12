@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'app/platform.dart' as platform;
 import 'settings/app_settings.dart';
 import 'settings/theme_config.dart';
 import 'settings/wordterm_theme.dart';
 import 'settings/wordterm_config.dart';
 import 'ui/workspace_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await platform.initPlatform();
   runApp(const WordtermGuiApp());
 }
 

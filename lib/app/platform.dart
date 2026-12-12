@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../core/errors.dart';
 import '../core/store.dart';
@@ -8,9 +9,23 @@ import 'dav_account.dart';
 import 'nextcloud.dart';
 import 'saf_store.dart';
 
-/// Where working copies live (always an ordinary local folder).
-String get workingCopyBase =>
+String _workingCopyBase =
     '${Directory.systemTemp.path}${Platform.pathSeparator}wordterm-gui';
+
+/// Where working copies live (always an ordinary local folder). The system's
+/// temp folder can be emptied by iOS/Android while the app is away, so [initPlatform]
+/// switches to the app's own support folder.
+String get workingCopyBase => _workingCopyBase;
+
+/// Call once at start-up, before the app is shown.
+Future<void> initPlatform() async {
+  try {
+    final dir = await getApplicationSupportDirectory();
+    _workingCopyBase = '${dir.path}${Platform.pathSeparator}working-copies';
+  } catch (_) {
+    // keep the temp-folder default
+  }
+}
 
 bool get isDesktop =>
     Platform.isLinux || Platform.isMacOS || Platform.isWindows;

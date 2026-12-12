@@ -18,6 +18,13 @@ Future<NextcloudStore?> openFromNextcloud(BuildContext context, AppSettings sett
     ),
   );
   if (login == null || !context.mounted) return null;
+  if (!login.stored) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('The password could not be stored securely, so you will have to '
+          'enter it again next time.'),
+      duration: Duration(seconds: 6),
+    ));
+  }
   final transport = HttpDavTransport();
   final root = NextcloudStore(
     account: login.account,
@@ -39,9 +46,12 @@ Future<NextcloudStore?> openFromNextcloud(BuildContext context, AppSettings sett
 }
 
 class _Login {
-  const _Login(this.account, this.password);
+  const _Login(this.account, this.password, {this.stored = true});
   final DavAccount account;
   final String password;
+
+  /// False if the password could not be put into the secure storage.
+  final bool stored;
 }
 
 class _ConnectDialog extends StatefulWidget {
@@ -97,9 +107,9 @@ class _ConnectDialogState extends State<_ConnectDialog> {
         password: password,
         transport: HttpDavTransport(),
       ).checkAccess();
-      await DavCredentials.write(account, password);
+      final stored = await DavCredentials.write(account, password);
       if (!mounted) return;
-      Navigator.of(context).pop(_Login(account, password));
+      Navigator.of(context).pop(_Login(account, password, stored: stored));
     } on ProjectException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {

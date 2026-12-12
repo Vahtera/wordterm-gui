@@ -53,6 +53,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   SceneRef? _selected;
   final Set<String> _collapsed = {};
   bool _busy = false;
+  Future<bool>? _saveRun; // the save in progress, if any
   bool _focusMode = false;
   double _navWidth = 280;
   late final FocusNode _navFocus = FocusNode(debugLabel: 'navigator');
@@ -122,6 +123,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   /// Returns true if it is fine to close/replace the open project.
   Future<bool> _confirmLeave() async {
+    final running = _saveRun;
+    if (running != null) await running; // never leave in the middle of a save
     final ws = _ws;
     if (ws == null || !ws.hasUnsavedChanges) return true;
     final choice = await askUnsaved(context, ws.title);
@@ -264,9 +267,23 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     }
   }
 
-  Future<bool> _save() async {
+  /// Saves; a second request while one is running joins it.
+  Future<bool> _save() {
+    final running = _saveRun;
+    if (running != null) return running;
+    final run = _saveNow().whenComplete(() {
+      _saveRun = null;
+      if (mounted) setState(() {});
+    });
+    _saveRun = run;
+    setState(() {}); // shows the progress bar
+    return run;
+  }
+
+  Future<bool> _saveNow() async {
     final ws = _ws;
     if (ws == null) return false;
+    _toast('Saving…');
     try {
       await ws.save();
       _toast('Saved.');
@@ -1024,7 +1041,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             builder: (_) => IconButton(
               tooltip: 'Save (${_hint('save')})',
               icon: const Icon(Icons.save_outlined),
-              onPressed: ws.hasUnsavedChanges ? _save : null,
+              onPressed: (ws.hasUnsavedChanges && _saveRun == null) ? _save : null,
             ),
           ),
           PopupMenuButton<String>(
@@ -1110,6 +1127,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       body: Column(
         children: [
           _menuBar(ws),
+          if (_saveRun != null) const LinearProgressIndicator(minHeight: 3),
           Expanded(
             child: Row(
               children: [

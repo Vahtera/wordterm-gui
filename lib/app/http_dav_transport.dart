@@ -7,7 +7,13 @@ import '../core/dav_transport.dart';
 /// [DavTransport] over package:http (works on every platform, including a browser).
 class HttpDavTransport implements DavTransport {
   HttpDavTransport([http.Client? client]) : _client = client ?? http.Client();
-  final http.Client _client;
+  http.Client _client;
+
+  @override
+  void reset() {
+    _client.close();
+    _client = http.Client();
+  }
 
   @override
   Future<DavResponse> send(

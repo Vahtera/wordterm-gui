@@ -24,12 +24,14 @@ class WebDavStore implements ProjectStore {
     required this.user,
     required this.password,
     required this.transport,
+    this.retryDelay = const Duration(milliseconds: 800),
   }) : _baseSegments = [for (final s in root.pathSegments) if (s.isNotEmpty) s];
 
   final Uri root;
   final String user;
   final String password;
   final DavTransport transport;
+  final Duration retryDelay;
   final List<String> _baseSegments;
 
   @override
@@ -63,19 +65,41 @@ class WebDavStore implements ProjectStore {
     return parts;
   }
 
+  /// Server or proxy trouble that is usually gone a moment later.
+  static const _transient = {502, 503, 504, 520, 521, 522, 523, 524};
+
+  /// Sends a request, retrying on transient failures (network errors, 5xx from a
+  /// proxy) up to three times on a fresh connection. All the methods used here
+  /// are safe to repeat.
   Future<DavResponse> _send(
     String method,
     Uri url, {
     Map<String, String> headers = const {},
     List<int>? body,
   }) async {
-    try {
-      return await transport.send(method, url, headers: {..._auth, ...headers}, body: body);
-    } on ProjectException {
-      rethrow;
-    } catch (e) {
-      throw ProjectException('Could not reach the server: $e');
+    Object? lastError;
+    DavResponse? last;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) {
+        transport.reset();
+        await Future<void>.delayed(retryDelay * attempt);
+      }
+      try {
+        final r = await transport.send(method, url, headers: {..._auth, ...headers}, body: body);
+        if (_transient.contains(r.status) && attempt < 2) {
+          last = r;
+          continue;
+        }
+        return r;
+      } on ProjectException {
+        rethrow;
+      } catch (e) {
+        lastError = e;
+        last = null;
+      }
     }
+    if (last != null) return last;
+    throw ProjectException('Could not reach the server: $lastError');
   }
 
   ProjectException _fail(DavResponse r, String action, String what) {
@@ -100,7 +124,22 @@ class WebDavStore implements ProjectStore {
             'The server redirected the request${to == null ? '' : ' to $to'}. '
             'Use the exact server address (https://…).');
       default:
-        return ProjectException('$action $what failed (HTTP ${r.status}).');
+        final server = r.headers['server'];
+        var text = utf8
+            .decode(r.body, allowMalformed: true)
+            .replaceAll(RegExp(r'<[^>]*>'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        if (text.length > 120) text = text.substring(0, 120);
+        final detail = [
+          'HTTP ${r.status}',
+          if (server != null) server,
+          if (text.isNotEmpty) text,
+        ].join(', ');
+        final hint = _transient.contains(r.status)
+            ? ' The server, or a proxy in front of it (e.g. Cloudflare), did not answer properly; try again.'
+            : '';
+        return ProjectException('$action $what failed ($detail).$hint');
     }
   }
 
@@ -140,15 +179,25 @@ class WebDavStore implements ProjectStore {
 
   @override
   Future<List<StoreEntry>> list() async {
+    // Level by level; the folders of one level are listed a few at a time.
     final out = <StoreEntry>[];
-    final pending = <List<String>>[const []];
-    while (pending.isNotEmpty) {
-      final dir = pending.removeLast();
-      for (final c in await children(dir)) {
-        final path = [...dir, c.name];
-        out.add(StoreEntry(path.join('/'), isDir: c.isDir, fingerprint: c.isDir ? null : c.fingerprint));
-        if (c.isDir) pending.add(path);
+    var level = <List<String>>[const []];
+    const parallel = 4;
+    while (level.isNotEmpty) {
+      final next = <List<String>>[];
+      for (var i = 0; i < level.length; i += parallel) {
+        final chunk = level.skip(i).take(parallel).toList();
+        final results = await Future.wait(chunk.map(children));
+        for (var j = 0; j < chunk.length; j++) {
+          for (final c in results[j]) {
+            final path = [...chunk[j], c.name];
+            out.add(StoreEntry(path.join('/'),
+                isDir: c.isDir, fingerprint: c.isDir ? null : c.fingerprint));
+            if (c.isDir) next.add(path);
+          }
+        }
       }
+      level = next;
     }
     return out;
   }

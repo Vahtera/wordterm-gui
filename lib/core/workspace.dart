@@ -39,6 +39,7 @@ class Workspace {
   String? _sceneError;
   Timer? _flushTimer;
   bool _disposed = false;
+  Future<void>? _saving;
   Map<String, int> _counts = {};
   int _rev = 0;
 
@@ -268,7 +269,19 @@ class Workspace {
 
   /// Saves to the original. Throws [OriginalChangedException] if it changed
   /// outside this app; call again with [force] after the user agrees.
-  Future<void> save({bool force = false}) async {
+  Future<void> save({bool force = false}) {
+    // A second request while one is running just waits for it.
+    final running = _saving;
+    if (running != null) return running;
+    final f = _doSave(force).whenComplete(() => _saving = null);
+    _saving = f;
+    return f;
+  }
+
+  /// True while a save is in progress.
+  bool get isSaving => _saving != null;
+
+  Future<void> _doSave(bool force) async {
     flush();
     final cur = _current;
     if (cur != null && meta.lastOpened != cur) meta.lastOpened = cur;
@@ -303,6 +316,12 @@ class Workspace {
   void dispose() {
     _disposed = true;
     _flushTimer?.cancel();
-    session.close();
+    final running = _saving;
+    if (running != null) {
+      // Never delete the working copy under a save that is still running.
+      running.catchError((Object _) {}).whenComplete(session.close);
+    } else {
+      session.close();
+    }
   }
 }

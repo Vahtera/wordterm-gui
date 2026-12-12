@@ -141,7 +141,15 @@ class FakeDav {
 
 /// [DavTransport] over dart:io, not following redirects.
 class IoDavTransport implements DavTransport {
-  final HttpClient _client = HttpClient()..autoUncompress = false;
+  HttpClient _client = HttpClient()..autoUncompress = false;
+  int resets = 0;
+
+  @override
+  void reset() {
+    resets++;
+    _client.close(force: true);
+    _client = HttpClient()..autoUncompress = false;
+  }
 
   @override
   Future<DavResponse> send(String method, Uri url,

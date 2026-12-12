@@ -20,4 +20,8 @@ abstract interface class DavTransport {
     Map<String, String> headers = const {},
     List<int>? body,
   });
+
+  /// Drops pooled connections. Called before a retry, so a connection the
+  /// server (or a proxy) closed while the app was idle is not reused.
+  void reset();
 }

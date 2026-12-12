@@ -186,6 +186,9 @@ class Session {
   /// afterwards stale .txt files and the directories left empty are removed.
   /// Other files that happen to live in the original are never deleted.
   Future<void> _sync(ProjectStore s, _Tree cur) async {
+    if (!Directory(root).existsSync()) {
+      throw const ProjectException('The working copy is gone (the project was closed).');
+    }
     final work = listTreeSync(root);
     for (final d in work.dirs..sort((a, b) => a.length.compareTo(b.length))) {
       if (!cur.containsKey('$d/')) await s.mkdir(d);

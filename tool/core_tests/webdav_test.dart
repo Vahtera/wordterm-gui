@@ -9,7 +9,34 @@ import '../../lib/core/project.dart';
 import '../../lib/core/store.dart';
 import '../../lib/core/webdav_store.dart';
 import '../../lib/core/workspace.dart';
+import '../../lib/core/dav_transport.dart';
 import 'fake_dav.dart';
+
+/// Fails the first [failures] requests (as a proxy would), then behaves.
+class FlakyTransport implements DavTransport {
+  FlakyTransport(this.inner, this.failures, {this.asStatus = 0});
+  final IoDavTransport inner;
+  int failures;
+  final int asStatus; // 0 = throw a network error, otherwise answer with this status
+  int resets = 0;
+
+  @override
+  void reset() {
+    resets++;
+    inner.reset();
+  }
+
+  @override
+  Future<DavResponse> send(String method, Uri url,
+      {Map<String, String> headers = const {}, List<int>? body}) async {
+    if (failures > 0) {
+      failures--;
+      if (asStatus == 0) throw const SocketException('connection closed');
+      return DavResponse(asStatus, const [], const {'server': 'cloudflare'});
+    }
+    return inner.send(method, url, headers: headers, body: body);
+  }
+}
 
 int _fail = 0, _pass = 0;
 void check(bool ok, String what) {
@@ -120,6 +147,34 @@ Future<void> main(List<String> args) async {
   check(!Directory('$storage/Novels/Example/New').existsSync(), 'files then folders can be deleted');
   await store.delete('New'); // gone already: fine
 
+  // ---- retries on transient trouble (proxy 520, dropped connections) --------
+  {
+    final flaky = FlakyTransport(transport, 2, asStatus: 520);
+    final st = WebDavStore(
+        root: dav.url('Novels/Example'), user: 'anna', password: 'secret',
+        transport: flaky, retryDelay: Duration.zero);
+    await st.checkAccess();
+    check(flaky.resets == 2, 'two 520s are retried on fresh connections (resets=${flaky.resets})');
+
+    final dropped = FlakyTransport(transport, 1);
+    final st2 = WebDavStore(
+        root: dav.url('Novels/Example'), user: 'anna', password: 'secret',
+        transport: dropped, retryDelay: Duration.zero);
+    check((await st2.list()).isNotEmpty, 'a dropped connection is retried');
+
+    final broken = FlakyTransport(transport, 99, asStatus: 520);
+    final st3 = WebDavStore(
+        root: dav.url('Novels/Example'), user: 'anna', password: 'secret',
+        transport: broken, retryDelay: Duration.zero);
+    try {
+      await st3.list();
+      check(false, 'a permanent 520 must fail');
+    } on ProjectException catch (e) {
+      check(e.message.contains('HTTP 520') && e.message.contains('cloudflare') && e.message.contains('try again'),
+          'permanent 520 explained: ${e.message}');
+    }
+  }
+
   // ---- the real editing flow over WebDAV -----------------------------------
   final base = '$tmp/sessions';
   dav.gets = 0;
@@ -149,6 +204,15 @@ Future<void> main(List<String> args) async {
   check(Project.load('$storage/Novels/Example').meta.chapters.any((c) => c.name == 'Via Dav'),
       'server copy is a valid project');
   check(!ws.hasUnsavedChanges, 'clean after save');
+
+  // two saves at once share one run (a double tap must not upload twice)
+  ws.setText('double tap');
+  dav.puts = 0;
+  final s1 = ws.save();
+  final s2 = ws.save();
+  check(identical(s1, s2) || ws.isSaving, 'second save joins the running one');
+  await Future.wait([s1, s2]);
+  check(dav.puts <= 2, 'one upload run for two save calls (${dav.puts} PUTs)');
 
   // delete over WebDAV (scene, then empty chapter)
   ws.delete(const SceneRef('Via Dav', 'First'));

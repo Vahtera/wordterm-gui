@@ -7,7 +7,12 @@ import 'http_dav_transport.dart';
 
 /// App passwords, kept in the Keychain / Keystore / libsecret.
 class DavCredentials {
-  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  // macOS: use the login keychain. The default "data protection" keychain needs
+  // a keychain-access-groups entitlement (a provisioning profile), which a
+  // locally built app does not have (error -34018). Needs plugin >= 10.3.0.
+  static const FlutterSecureStorage _storage = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
 
   static Future<String?> read(DavAccount a) async {
     try {
@@ -17,11 +22,14 @@ class DavCredentials {
     }
   }
 
-  static Future<void> write(DavAccount a, String password) async {
+  /// Stores the password; returns false (instead of failing) if the platform's
+  /// secure storage refuses, so the user can still work for this session.
+  static Future<bool> write(DavAccount a, String password) async {
     try {
       await _storage.write(key: a.passwordKey, value: password);
-    } catch (e) {
-      throw ProjectException('Could not store the password securely: $e');
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
