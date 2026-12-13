@@ -16,7 +16,7 @@ Tests of the core (no Flutter needed, only a Dart SDK):
     dart run tool/core_tests/workspace_test.dart <path to Examples>
 Flutter tests:  flutter test      Static check:  flutter analyze
 
-Not done yet: iOS store, crash recovery of abandoned working copies, typewriter scrolling in focus mode, word-wrap-off option.
+Not done yet: word-wrap-off option, creating new projects on Nextcloud, save confirmation (like terminal Wordterm).
 abandoned working copies, typewriter scrolling in focus mode, word-wrap-off option.
 
 Android (first version)
@@ -52,3 +52,19 @@ Web version (idea, not started)
 - The WebDAV store already works over package:http, which runs in a browser.
 - Blockers: (1) core uses dart:io for the working copy (needs an in-memory file system on web),
   (2) the Nextcloud server must send CORS headers for the web app's address, (3) credentials in the browser.
+
+Crash recovery
+- Each session keeps, next to its working copy (`project/`), a copy of the original as last synced
+  (`baseline/`) and `session.json` (where the original lives, project name, ETags). Closing normally
+  deletes all of it.
+- At start-up `Session.findRecoverable` lists leftover sessions that still hold unsaved changes (those
+  without changes are removed silently); the app offers Recover / Discard / Decide later.
+- Because the baseline survives, changes made to the original while the app was dead are still
+  detected on save (Overwrite / Reload dialog), exactly as in a normal session.
+- Tests: dart run tool/core_tests/recovery_test.dart <Examples>
+
+Focus mode (typewriter)
+- In focus mode the editor sits in a scroll view with half a screen of padding above and below. After every
+  edit or caret move (post-frame) the view scrolls so the caret's line is in the vertical middle; the caret
+  position comes from Flutter's RenderEditable, not an estimate. Small moves jump, big ones glide.
+- The caret/selection is remembered in Workspace, so toggling focus mode keeps it.

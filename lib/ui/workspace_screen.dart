@@ -12,6 +12,7 @@ import '../app/platform.dart' as platform;
 import '../app/tree_rows.dart';
 import '../core/errors.dart';
 import '../core/model.dart';
+import '../core/session.dart';
 import '../core/store.dart';
 import '../core/workspace.dart';
 import '../settings/app_settings.dart';
@@ -25,6 +26,7 @@ import 'nextcloud_dialogs.dart';
 import 'navigator_pane.dart';
 import 'notifier_builder.dart';
 import 'reader_settings_dialog.dart';
+import 'recovery_dialog.dart';
 
 /// The whole app screen: a welcome view until a project is open, then the
 /// navigator + editor + status line.
@@ -76,11 +78,53 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
     _navFocus.addListener(_refocus);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
-    final reason = platform.unsupportedReason;
-    if (reason == null && _settings.reopenLastProject && _settings.recentProjects.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(_openPath(_settings.recentProjects.first));
-      });
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_startup()));
+  }
+
+  /// First thing after start: offer to recover unsaved work from a crash,
+  /// otherwise reopen the last project (if that setting is on).
+  Future<void> _startup() async {
+    if (!mounted) return;
+    var found = const <RecoverableSession>[];
+    try {
+      found = Session.findRecoverable(platform.workingCopyBase);
+    } catch (_) {}
+    if (found.isNotEmpty && mounted) {
+      final pick = await askRecovery(
+        context,
+        found,
+        describe: platform.detailForDescriptor,
+        label: platform.labelForDescriptor,
+      );
+      if (pick != null) {
+        await _recover(pick);
+        return;
+      }
+    }
+    if (_ws == null &&
+        mounted &&
+        platform.unsupportedReason == null &&
+        _settings.reopenLastProject &&
+        _settings.recentProjects.isNotEmpty) {
+      await _openPath(_settings.recentProjects.first);
+    }
+  }
+
+  Future<void> _recover(RecoverableSession r) async {
+    setState(() => _busy = true);
+    try {
+      final store = await platform.resolveStore(r.storeDescription);
+      if (store == null) {
+        throw const ProjectException('The original location cannot be opened any more.');
+      }
+      _adopt(Workspace.resume(Session.resume(r, store)));
+      _toast('Recovered your unsaved changes. Save to write them into the project.');
+    } on ProjectException catch (e) {
+      _toast('Could not recover: ${e.message}');
+    } catch (e) {
+      _toast('Could not recover: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -667,8 +711,12 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   }
 
   void _setFocusMode(bool on) {
+    // The editor is rebuilt in a new place as a new text field. Release the
+    // focus first, so the new field really *receives* it and opens its text
+    // input connection; otherwise it finds itself "already focused", never
+    // connects, and typing is ignored until the user clicks.
+    _editorFocus.unfocus();
     setState(() => _focusMode = on);
-    // The editor is rebuilt in a new place; focus it once that has happened.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _editorFocus.requestFocus();
     });

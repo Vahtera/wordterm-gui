@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -25,6 +26,32 @@ bool _sameTree(_Tree a, _Tree b) {
   return true;
 }
 
+/// A working copy left behind by a session that did not end normally (crash,
+/// the system closing the app) and that still holds changes that were never saved.
+class RecoverableSession {
+  const RecoverableSession({
+    required this.dir,
+    required this.storeDescription,
+    required this.label,
+    required this.changedFiles,
+    required this.modified,
+  });
+
+  /// The session folder under the working-copy base.
+  final String dir;
+
+  /// Where the original project lives (a path, "saf:...", "dav:..."); resolve
+  /// it to a store with the platform layer.
+  final String storeDescription;
+
+  /// The project's name.
+  final String label;
+  final int changedFiles;
+
+  /// When the working copy was last edited.
+  final DateTime modified;
+}
+
 /// One editing session: a local working copy of a project. All edits (scene
 /// text and structure) happen on [root]; [save] syncs them back to the
 /// original through the [ProjectStore]. Port of Wordterm's storage.Session.
@@ -40,6 +67,12 @@ class Session {
   _Tree _baseline;
 
   String get root => '$dir${Platform.pathSeparator}project';
+
+  /// Project name, kept for the recovery list. Set by the workspace.
+  String label = '';
+
+  String get _metaPath => '$dir${Platform.pathSeparator}session.json';
+  String get _baselineDir => '$dir${Platform.pathSeparator}baseline';
 
   /// The original project's store (null for a new project not saved yet).
   ProjectStore? get store => _store;
@@ -103,6 +136,7 @@ class Session {
       final tree = await _readStore(store);
       final s = Session._(store, d.path, tree);
       _materialize(tree, s.root);
+      s.persist();
       return s;
     } catch (_) {
       try {
@@ -133,6 +167,144 @@ class Session {
   }
 
   Project loadProject() => Project.load(root);
+
+  // ------------------------------------------------------------ recovery
+
+  /// Writes what is needed to recover this working copy after a crash: where
+  /// the original lives, and a copy of the original as it was when the session
+  /// last synced with it (so outside changes can still be told from your edits).
+  void persist() {
+    final s = _store;
+    if (s == null || !Directory(dir).existsSync()) return;
+    _writeBaselineMirror();
+    final fps = {
+      for (final e in _baseline.entries)
+        if (e.value.fp != null) e.key: e.value.fp,
+    };
+    writeFileAtomic(
+      _metaPath,
+      utf8.encode(jsonEncode({
+        'version': 1,
+        'store': s.description,
+        'label': label,
+        'fp': fps,
+      })),
+    );
+  }
+
+  void _writeBaselineMirror() {
+    final mirror = _baselineDir;
+    Directory(mirror).createSync(recursive: true);
+    final have = readTreeSync(mirror);
+    for (final k in have.keys) {
+      if (!k.endsWith('/') && !_baseline.containsKey(k)) {
+        File(nativePath(mirror, k)).deleteSync();
+      }
+    }
+    final staleDirs = [
+      for (final k in have.keys)
+        if (k.endsWith('/') && !_baseline.containsKey(k)) k,
+    ]..sort((a, b) => b.length.compareTo(a.length));
+    for (final k in staleDirs) {
+      final d = Directory(nativePath(mirror, k.substring(0, k.length - 1)));
+      if (d.existsSync()) d.deleteSync(recursive: true);
+    }
+    for (final e in _baseline.entries) {
+      final bytes = e.value.bytes;
+      if (bytes == null) {
+        Directory(nativePath(mirror, e.key.substring(0, e.key.length - 1)))
+            .createSync(recursive: true);
+      } else if (!bytesEqual(have[e.key], bytes)) {
+        final f = File(nativePath(mirror, e.key));
+        f.parent.createSync(recursive: true);
+        writeFileAtomic(f.path, bytes);
+      }
+    }
+  }
+
+  /// Working copies from sessions that did not end normally and still hold
+  /// unsaved changes. Copies without changes are removed on the way. Call it
+  /// once at start-up, before opening anything.
+  static List<RecoverableSession> findRecoverable(String tempBase) {
+    final base = Directory(tempBase);
+    if (!base.existsSync()) return const [];
+    final out = <RecoverableSession>[];
+    for (final e in base.listSync(followLinks: false)) {
+      if (e is! Directory) continue;
+      final name = e.path.split(Platform.pathSeparator).last;
+      if (!name.startsWith('session-')) continue;
+      void remove() {
+        try {
+          e.deleteSync(recursive: true);
+        } catch (_) {}
+      }
+
+      final meta = File('${e.path}${Platform.pathSeparator}session.json');
+      if (!meta.existsSync()) {
+        // Left by an older version, or a session that never got going.
+        if (DateTime.now().difference(e.statSync().modified) > const Duration(days: 2)) remove();
+        continue;
+      }
+      final Object? json;
+      try {
+        json = jsonDecode(meta.readAsStringSync());
+      } catch (_) {
+        continue;
+      }
+      if (json is! Map || json['store'] is! String) continue;
+      final work = '${e.path}${Platform.pathSeparator}project';
+      if (!Directory(work).existsSync()) {
+        remove();
+        continue;
+      }
+      final mine = readTreeSync(work);
+      final orig = readTreeSync('${e.path}${Platform.pathSeparator}baseline');
+      var changed = 0;
+      for (final k in {...mine.keys, ...orig.keys}) {
+        if (k.endsWith('/')) continue;
+        if (!bytesEqual(mine[k], orig[k])) changed++;
+      }
+      if (changed == 0 && mine.length == orig.length) {
+        remove();
+        continue;
+      }
+      var modified = e.statSync().modified;
+      for (final k in mine.keys) {
+        if (k.endsWith('/')) continue;
+        final m = File(nativePath(work, k)).statSync().modified;
+        if (m.isAfter(modified)) modified = m;
+      }
+      out.add(RecoverableSession(
+        dir: e.path,
+        storeDescription: json['store'] as String,
+        label: json['label'] is String ? json['label'] as String : '',
+        changedFiles: changed,
+        modified: modified,
+      ));
+    }
+    out.sort((a, b) => b.modified.compareTo(a.modified));
+    return out;
+  }
+
+  /// Continues a recovered working copy; [store] is the original it belongs to.
+  static Session resume(RecoverableSession r, ProjectStore store) {
+    final meta = jsonDecode(File('${r.dir}${Platform.pathSeparator}session.json').readAsStringSync())
+        as Map;
+    final fps = meta['fp'] is Map ? (meta['fp'] as Map) : const {};
+    final mirror = readTreeSync('${r.dir}${Platform.pathSeparator}baseline');
+    final tree = <String, _Entry>{
+      for (final e in mirror.entries)
+        e.key: _Entry(e.value, e.value == null ? null : fps[e.key] as String?),
+    };
+    final s = Session._(store, r.dir, tree)..label = r.label;
+    return s;
+  }
+
+  /// Throws a recoverable working copy away.
+  static void discard(RecoverableSession r) {
+    final d = Directory(r.dir);
+    if (d.existsSync()) d.deleteSync(recursive: true);
+  }
 
   // ------------------------------------------------------------ state
 
@@ -174,6 +346,7 @@ class Session {
     }
     await _sync(target, cur);
     _store = target;
+    persist();
   }
 
   ProjectStore _requireStore() {
@@ -217,6 +390,7 @@ class Session {
       } catch (_) {}
     }
     _baseline = await _readStore(s, reuse: cur);
+    persist();
   }
 
   /// Throws away the working copy's changes and re-reads the original.
@@ -243,6 +417,7 @@ class Session {
     }
     Directory(old).deleteSync(recursive: true);
     _baseline = tree;
+    persist();
   }
 
   /// Deletes the working copy. Call it only when it is no longer needed.

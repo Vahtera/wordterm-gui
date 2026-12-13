@@ -17,6 +17,9 @@ import 'store.dart';
 ///  * Nothing reaches the original project until [save].
 class Workspace {
   Workspace._(this.session, this.project) {
+    session.label = project.meta.name;
+    session.persist();
+    _dirty = session.hasChanges(); // a recovered working copy starts out unsaved
     _rebuildCounts();
     final r = project.meta.resolve();
     if (r != null) select(r);
@@ -43,6 +46,10 @@ class Workspace {
   Map<String, int> _counts = {};
   int _rev = 0;
 
+  /// Caret/selection of the editor for the text revision [selectionRevision]
+  /// (kept here because the editor widget is rebuilt when focus mode toggles).
+  int selectionBase = 0, selectionExtent = 0, selectionRevision = -1;
+
   // ------------------------------------------------------------ opening
 
   static Future<Workspace> open(ProjectStore store, {required String tempBase}) async {
@@ -51,6 +58,15 @@ class Workspace {
       return Workspace._(s, s.loadProject());
     } catch (_) {
       s.close();
+      rethrow;
+    }
+  }
+
+  /// Continues a working copy recovered after a crash (see [Session.findRecoverable]).
+  static Workspace resume(Session session) {
+    try {
+      return Workspace._(session, session.loadProject());
+    } catch (_) {
       rethrow;
     }
   }
