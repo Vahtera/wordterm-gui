@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wordterm_gui/app/fonts.dart';
 import 'package:wordterm_gui/settings/app_settings.dart';
 
 void main() {
@@ -43,5 +44,33 @@ void main() {
     expect(settings.importedThemeConf, contains('editor_background'));
     expect(settings.navigatorWidth, 340);
     expect(settings.reopenLastProject, isTrue);
+  });
+
+  test('editor font, line spacing and text width', () async {
+    final settings = await AppSettings.load();
+    expect(settings.editorFont, defaultFontId);
+    expect(settings.editorLineHeight, 1.5);
+    expect(settings.textWidth, TextWidth.medium);
+    expect(settings.editorCustomFont, '');
+
+    await settings.setEditorFont('lora');
+    await settings.setEditorLineHeight(1.8);
+    await settings.setTextWidth(TextWidth.wide);
+    await settings.setEditorCustomFont('Palatino');
+    expect(settings.editorFont, 'lora');
+    expect(settings.editorLineHeight, 1.8);
+    expect(settings.textWidth, TextWidth.wide);
+    expect(settings.editorCustomFont, 'Palatino');
+
+    await settings.setEditorLineHeight(9); // clamped
+    expect(settings.editorLineHeight, 2.2);
+    await settings.setEditorFont('no-such-font'); // unknown ids are ignored
+    expect(settings.editorFont, defaultFontId);
+  });
+
+  test('the old monospace choice carries over to the new font setting', () async {
+    final settings = await AppSettings.load();
+    await settings.setReaderTypeface(ReaderTypeface.monospace);
+    expect(settings.editorFont, 'jetbrainsmono');
   });
 }

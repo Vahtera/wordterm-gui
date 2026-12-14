@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 
 import '../core/workspace.dart';
 import '../settings/app_settings.dart';
+import 'editor_style.dart';
 
 /// The scene text editor. It owns one TextEditingController for the whole
 /// session; a new scene is loaded into it when [Workspace.textRevision] changes,
@@ -175,13 +176,7 @@ class _EditorPaneState extends State<EditorPane> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final settings = widget.settings;
-    final serif = (settings?.readerTypeface ?? ReaderTypeface.serif) == ReaderTypeface.serif;
-    final style = (theme.textTheme.bodyLarge ?? const TextStyle()).copyWith(
-      fontFamily: serif ? 'Noto Serif' : 'monospace',
-      fontFamilyFallback: serif ? const ['serif'] : const ['monospace'],
-      fontSize: settings?.readerFontSize ?? 18,
-      height: 1.65,
-    );
+    final style = editorTextStyle(context, settings);
 
     if (_ws.current == null) {
       return Center(
@@ -240,7 +235,9 @@ class _EditorPaneState extends State<EditorPane> {
         Expanded(
           child: Center(
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: widget.focusMode ? 780 : 1100),
+              constraints: BoxConstraints(
+                maxWidth: settings?.textWidth.maxWidth ?? double.infinity,
+              ),
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: widget.focusMode ? 24 : 20,

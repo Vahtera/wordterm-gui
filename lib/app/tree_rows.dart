@@ -9,15 +9,16 @@ class TreeRow {
 }
 
 /// Flattens the project tree into the rows that are currently visible
-/// (children of collapsed chapters are left out).
-List<TreeRow> flattenTree(List<Node> chapters, Set<String> collapsed) {
+/// (children of chapters that are not in [expanded] are left out; chapters
+/// start collapsed).
+List<TreeRow> flattenTree(List<Node> chapters, Set<String> expanded) {
   final out = <TreeRow>[];
   void walk(List<Node> kids, String path, int depth) {
     for (final n in kids) {
       if (n.isChapter) {
         final p = joinPath(path, n.name);
         out.add(TreeRow(SceneRef(p), n, depth));
-        if (!collapsed.contains(p)) walk(n.kids, p, depth + 1);
+        if (expanded.contains(p)) walk(n.kids, p, depth + 1);
       } else {
         out.add(TreeRow(SceneRef(path, n.file), n, depth));
       }

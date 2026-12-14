@@ -11,7 +11,7 @@ class NavigatorPane extends StatefulWidget {
     required this.rows,
     required this.selected,
     required this.current,
-    required this.collapsed,
+    required this.expanded,
     required this.focusNode,
     required this.onKeyEvent,
     required this.onTap,
@@ -23,7 +23,7 @@ class NavigatorPane extends StatefulWidget {
   final List<TreeRow> rows;
   final SceneRef? selected;
   final SceneRef? current;
-  final Set<String> collapsed;
+  final Set<String> expanded;
   final FocusNode focusNode;
   final KeyEventResult Function(FocusNode, KeyEvent) onKeyEvent;
   final void Function(TreeRow row) onTap;
@@ -109,7 +109,7 @@ class _NavigatorPaneState extends State<NavigatorPane> {
     final isCurrent = !isChapter && row.ref == widget.current;
     final hasFocus = widget.focusNode.hasFocus;
     final highlight = theme.colorScheme.primary.withValues(alpha: hasFocus ? 0.28 : 0.14);
-    final collapsed = isChapter && widget.collapsed.contains(row.ref.chapter);
+    final collapsed = isChapter && !widget.expanded.contains(row.ref.chapter);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

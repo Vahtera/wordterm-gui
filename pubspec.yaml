@@ -24,3 +24,64 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Literata
+      fonts:
+        - asset: assets/fonts/Literata/Literata_400Regular.ttf
+        - asset: assets/fonts/Literata/Literata_400Regular_Italic.ttf
+          style: italic
+        - asset: assets/fonts/Literata/Literata_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Literata/Literata_700Bold_Italic.ttf
+          weight: 700
+          style: italic
+    - family: Lora
+      fonts:
+        - asset: assets/fonts/Lora/Lora_400Regular.ttf
+        - asset: assets/fonts/Lora/Lora_400Regular_Italic.ttf
+          style: italic
+        - asset: assets/fonts/Lora/Lora_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Lora/Lora_700Bold_Italic.ttf
+          weight: 700
+          style: italic
+    - family: EBGaramond
+      fonts:
+        - asset: assets/fonts/EBGaramond/EBGaramond_400Regular.ttf
+        - asset: assets/fonts/EBGaramond/EBGaramond_400Regular_Italic.ttf
+          style: italic
+        - asset: assets/fonts/EBGaramond/EBGaramond_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/EBGaramond/EBGaramond_700Bold_Italic.ttf
+          weight: 700
+          style: italic
+    - family: AtkinsonHyperlegible
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegible/AtkinsonHyperlegible_400Regular.ttf
+        - asset: assets/fonts/AtkinsonHyperlegible/AtkinsonHyperlegible_400Regular_Italic.ttf
+          style: italic
+        - asset: assets/fonts/AtkinsonHyperlegible/AtkinsonHyperlegible_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/AtkinsonHyperlegible/AtkinsonHyperlegible_700Bold_Italic.ttf
+          weight: 700
+          style: italic
+    - family: CourierPrime
+      fonts:
+        - asset: assets/fonts/CourierPrime/CourierPrime_400Regular.ttf
+        - asset: assets/fonts/CourierPrime/CourierPrime_400Regular_Italic.ttf
+          style: italic
+        - asset: assets/fonts/CourierPrime/CourierPrime_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/CourierPrime/CourierPrime_700Bold_Italic.ttf
+          weight: 700
+          style: italic
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono/JetBrainsMono_400Regular.ttf
+        - asset: assets/fonts/JetBrainsMono/JetBrainsMono_400Regular_Italic.ttf
+          style: italic
+        - asset: assets/fonts/JetBrainsMono/JetBrainsMono_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/JetBrainsMono/JetBrainsMono_700Bold_Italic.ttf
+          weight: 700
+          style: italic

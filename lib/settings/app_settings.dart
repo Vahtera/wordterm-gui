@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import '../app/fonts.dart';
 
 
 enum AppAppearance { system, light, dark }
@@ -17,6 +18,10 @@ class AppSettings {
   static const _themeConfKey = 'themeConfText';
   static const _readerFontSizeKey = 'readerFontSize';
   static const _readerTypefaceKey = 'readerTypeface';
+  static const _editorFontKey = 'editorFont';
+  static const _editorCustomFontKey = 'editorCustomFont';
+  static const _editorLineHeightKey = 'editorLineHeight';
+  static const _textWidthKey = 'textWidth';
   static const _wordWrapKey = 'wordWrap';
   static const _navigatorWidthKey = 'navigatorWidth';
   static const _reopenLastProjectKey = 'reopenLastProject';
@@ -72,6 +77,36 @@ class AppSettings {
 
   Future<void> setReaderTypeface(ReaderTypeface value) =>
       _preferences.setString(_readerTypefaceKey, value.name);
+
+  /// The editor font: an id from [editorFonts], or [customFontId]. Without a
+  /// stored choice it follows the old serif/monospace setting.
+  String get editorFont {
+    final v = _preferences.getString(_editorFontKey);
+    if (v != null && isKnownFontId(v)) return v;
+    return readerTypeface == ReaderTypeface.monospace ? 'jetbrainsmono' : defaultFontId;
+  }
+
+  Future<void> setEditorFont(String id) => _preferences.setString(_editorFontKey, id);
+
+  /// Font family name typed in by the user (used when [editorFont] is custom).
+  String get editorCustomFont => _preferences.getString(_editorCustomFontKey) ?? '';
+
+  Future<void> setEditorCustomFont(String name) =>
+      _preferences.setString(_editorCustomFontKey, name);
+
+  double get editorLineHeight =>
+      (_preferences.getDouble(_editorLineHeightKey) ?? 1.5).clamp(1.2, 2.2);
+
+  Future<void> setEditorLineHeight(double value) =>
+      _preferences.setDouble(_editorLineHeightKey, value.clamp(1.2, 2.2));
+
+  TextWidth get textWidth {
+    final v = _preferences.getString(_textWidthKey);
+    return TextWidth.values.firstWhere((w) => w.name == v, orElse: () => TextWidth.medium);
+  }
+
+  Future<void> setTextWidth(TextWidth value) =>
+      _preferences.setString(_textWidthKey, value.name);
 
   bool get wordWrap => _preferences.getBool(_wordWrapKey) ?? true;
 

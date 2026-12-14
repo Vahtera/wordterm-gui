@@ -53,7 +53,8 @@ class WorkspaceScreen extends StatefulWidget {
 class _WorkspaceScreenState extends State<WorkspaceScreen> {
   Workspace? _ws;
   SceneRef? _selected;
-  final Set<String> _collapsed = {};
+  /// Chapters shown open in the navigator (by path); all others start collapsed.
+  final Set<String> _expanded = {};
   bool _busy = false;
   Future<bool>? _saveRun; // the save in progress, if any
   bool _focusMode = false;
@@ -189,7 +190,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     setState(() {
       _ws = ws;
       _selected = ws.current;
-      _collapsed.clear();
+      _expanded.clear();
       _focusMode = false;
     });
     old?.dispose();
@@ -366,7 +367,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       await ws.reload();
       setState(() {
         _selected = ws.current;
-        _collapsed.clear();
+        _expanded.clear();
       });
     } catch (e) {
       _toast('Reload failed: $e');
@@ -417,7 +418,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     setState(() => _selected = row.ref);
     if (row.node.isChapter) {
       setState(() {
-        if (!_collapsed.remove(row.ref.chapter)) _collapsed.add(row.ref.chapter);
+        if (!_expanded.remove(row.ref.chapter)) _expanded.add(row.ref.chapter);
       });
     } else {
       _openScene(row.ref);
@@ -425,11 +426,21 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     }
   }
 
-  void _rebaseCollapsed(String from, String to) {
-    final updated = {for (final p in _collapsed) rebase(p, from, to)};
-    _collapsed
+  void _rebaseExpanded(String from, String to) {
+    final updated = {for (final p in _expanded) rebase(p, from, to)};
+    _expanded
       ..clear()
       ..addAll(updated);
+  }
+
+  /// Opens the chapter at [chapterPath] and all chapters around it, so that
+  /// whatever was just added or moved there is visible.
+  void _expandPath(String chapterPath) {
+    var p = '';
+    for (final seg in chapterPath.split('/').where((e) => e.isNotEmpty)) {
+      p = joinPath(p, seg);
+      _expanded.add(p);
+    }
   }
 
   String _displayName(SceneRef ref) {
@@ -461,7 +472,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       _selected = r;
       ws.select(r);
     });
-    _collapsed.remove(chapter);
+    _expandPath(chapter);
   }
 
   Future<void> _addChapter({required bool sub}) async {
@@ -493,7 +504,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       final r = ws.addChapter(parent, name, at: at);
       _selected = r;
     });
-    _collapsed.remove(parent);
+    _expandPath(parent);
   }
 
   Future<void> _rename() async {
@@ -509,7 +520,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (name == null) return;
     _guard(() {
       final r = ws.rename(sel, name);
-      if (sel.isChapter) _rebaseCollapsed(sel.chapter, r.chapter);
+      if (sel.isChapter) _rebaseExpanded(sel.chapter, r.chapter);
       _selected = r;
     });
   }
@@ -530,6 +541,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     _guard(() {
       ws.delete(sel);
       _selected = ws.current;
+      if (_selected != null) _expandPath(_selected!.chapter);
     });
   }
 
@@ -539,7 +551,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (ws == null || sel == null) return;
     _guard(() {
       final r = ws.step(sel, d);
-      if (sel.isChapter) _rebaseCollapsed(sel.chapter, r.chapter);
+      if (sel.isChapter) _rebaseExpanded(sel.chapter, r.chapter);
+      _expandPath(r.isChapter ? parentPath(r.chapter) : r.chapter);
       _selected = r;
     });
   }
@@ -550,7 +563,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (ws == null || sel == null) return;
     _guard(() {
       final r = out ? ws.outdent(sel) : ws.indent(sel);
-      if (sel.isChapter) _rebaseCollapsed(sel.chapter, r.chapter);
+      if (sel.isChapter) _rebaseExpanded(sel.chapter, r.chapter);
+      _expandPath(r.isChapter ? parentPath(r.chapter) : r.chapter);
       _selected = r;
     });
   }
@@ -727,7 +741,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (ws == null || e is KeyUpEvent) return KeyEventResult.ignored;
     final hk = HardwareKeyboard.instance;
     if (hk.isControlPressed || hk.isAltPressed) return KeyEventResult.ignored;
-    final rows = flattenTree(ws.chapters, _collapsed);
+    final rows = flattenTree(ws.chapters, _expanded);
     if (rows.isEmpty) return KeyEventResult.ignored;
     var i = rows.indexWhere((r) => r.ref == _selected);
     final key = e.logicalKey;
@@ -746,8 +760,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     final row = rows[i];
     if (key == LogicalKeyboardKey.arrowRight) {
       if (row.node.isChapter) {
-        if (_collapsed.contains(row.ref.chapter)) {
-          setState(() => _collapsed.remove(row.ref.chapter));
+        if (!_expanded.contains(row.ref.chapter)) {
+          setState(() => _expanded.add(row.ref.chapter));
         } else if (i + 1 < rows.length) {
           selectAt(i + 1);
         }
@@ -755,8 +769,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowLeft) {
-      if (row.node.isChapter && !_collapsed.contains(row.ref.chapter)) {
-        setState(() => _collapsed.add(row.ref.chapter));
+      if (row.node.isChapter && _expanded.contains(row.ref.chapter)) {
+        setState(() => _expanded.remove(row.ref.chapter));
       } else {
         final parent = row.node.isChapter ? parentPath(row.ref.chapter) : row.ref.chapter;
         final pi = rows.indexWhere((r) => r.node.isChapter && r.ref.chapter == parent);
@@ -767,7 +781,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
       if (row.node.isChapter) {
         setState(() {
-          if (!_collapsed.remove(row.ref.chapter)) _collapsed.add(row.ref.chapter);
+          if (!_expanded.remove(row.ref.chapter)) _expanded.add(row.ref.chapter);
         });
       } else {
         _openScene(row.ref, focusEditor: true);
@@ -1041,10 +1055,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     final navigator = NotifierBuilder(
       notifiers: [ws.stateChanged],
       builder: (_) => NavigatorPane(
-        rows: flattenTree(ws.chapters, _collapsed),
+        rows: flattenTree(ws.chapters, _expanded),
         selected: _selected,
         current: ws.current,
-        collapsed: _collapsed,
+        expanded: _expanded,
         focusNode: _navFocus,
         onKeyEvent: _onNavigatorKey,
         onTap: _onRowTap,

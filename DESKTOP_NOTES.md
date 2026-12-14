@@ -68,3 +68,11 @@ Focus mode (typewriter)
   edit or caret move (post-frame) the view scrolls so the caret's line is in the vertical middle; the caret
   position comes from Flutter's RenderEditable, not an estimate. Small moves jump, big ones glide.
 - The caret/selection is remembered in Workspace, so toggling focus mode keeps it.
+
+Fonts and text layout
+- `lib/app/fonts.dart`: font catalogue. Six fonts are bundled in `assets/fonts` (Literata, Lora, EB Garamond,
+  Atkinson Hyperlegible, Courier Prime, JetBrains Mono; SIL Open Font License, see the OFL.txt next to each),
+  plus system serif/sans/mono and "Other…" (any installed font family typed by name).
+- Settings: font, size, line spacing (1.2-2.2) and text width (narrow/medium/wide/full) with a live preview
+  in Settings > Preferences. The old Serif/Monospace choice maps to Literata / JetBrains Mono.
+- Navigator: all chapters start collapsed; adding, moving or deleting opens just the chapters needed.
