@@ -1,0 +1,39 @@
+{
+  "format_version": 2,
+  "name": "Example",
+  "author": "Anna Vahtera",
+  "author_info": "",
+  "last_opened_scene": {
+    "chapter": "Chapter1",
+    "scene": "Test"
+  },
+  "chapters": [
+    {
+      "name": "Chapter1",
+      "children": [
+        "Scene1",
+        "Test"
+      ]
+    },
+    {
+      "name": "Chapter II",
+      "children": [
+        {
+          "name": "Chapter II.5",
+          "children": [
+            "Test"
+          ]
+        },
+        "Test2"
+      ]
+    },
+    {
+      "name": "Chapter C",
+      "children": [
+        "Perkele",
+        "Ahti",
+        "NextCloud"
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+// ignore_for_file: avoid_relative_lib_imports
 // dart run tool/core_tests/fonts_tree_test.dart
 import 'dart:io';
 

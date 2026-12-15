@@ -26,8 +26,10 @@ class AppSettings {
   static const _navigatorWidthKey = 'navigatorWidth';
   static const _reopenLastProjectKey = 'reopenLastProject';
   static const _keyOverridesKey = 'keyOverrides';
+  static const _confirmSaveKey = 'confirmSave';
   static const _davServerKey = 'davServer';
   static const _davUserKey = 'davUser';
+  static const _davLastFolderKey = 'davLastFolder';
 
   final SharedPreferences _preferences;
 
@@ -108,6 +110,11 @@ class AppSettings {
   Future<void> setTextWidth(TextWidth value) =>
       _preferences.setString(_textWidthKey, value.name);
 
+  /// Ask "Save project?" before saving, like terminal Wordterm.
+  bool get confirmSave => _preferences.getBool(_confirmSaveKey) ?? true;
+
+  Future<void> setConfirmSave(bool value) => _preferences.setBool(_confirmSaveKey, value);
+
   bool get wordWrap => _preferences.getBool(_wordWrapKey) ?? true;
 
   Future<void> setWordWrap(bool value) =>
@@ -144,6 +151,12 @@ class AppSettings {
   /// The Nextcloud account used last (the password is in secure storage).
   String get davServer => _preferences.getString(_davServerKey) ?? '';
   String get davUser => _preferences.getString(_davUserKey) ?? '';
+
+  /// The Nextcloud folder (path inside the user's files) a project was last
+  /// opened from; the folder browser starts there.
+  String get davLastFolder => _preferences.getString(_davLastFolderKey) ?? '';
+
+  Future<void> setDavLastFolder(String path) => _preferences.setString(_davLastFolderKey, path);
 
   Future<void> setDavAccount(String server, String user) async {
     await _preferences.setString(_davServerKey, server);

@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "name": "Example_Project",
+  "author": "Anna Vahtera",
+  "author_info": "",
+  "last_opened_scene": {
+    "chapter": "Chapter1",
+    "scene": "Scene1"
+  },
+  "chapters": [
+    {
+      "name": "Chapter1",
+      "scenes": [
+        "Scene1"
+      ]
+    }
+  ]
+}

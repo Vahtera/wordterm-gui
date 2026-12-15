@@ -63,13 +63,8 @@ class Workspace {
   }
 
   /// Continues a working copy recovered after a crash (see [Session.findRecoverable]).
-  static Workspace resume(Session session) {
-    try {
-      return Workspace._(session, session.loadProject());
-    } catch (_) {
-      rethrow;
-    }
-  }
+  static Workspace resume(Session session) =>
+      Workspace._(session, session.loadProject());
 
   /// A new project, saved straight away into [target] (an empty location).
   static Future<Workspace> createNew(

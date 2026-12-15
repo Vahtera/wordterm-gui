@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 class AboutDialog extends StatelessWidget {
-  const AboutDialog({this.version = '0.1.0', super.key});
+  const AboutDialog({this.version = '0.2.0', super.key});
 
   final String version;
 
@@ -21,10 +21,11 @@ class AboutDialog extends StatelessWidget {
           const SizedBox(height: 4),
           const Text('• Chapters, nested chapters and scenes'),
           const Text('• Write and edit your scenes'),
-          const Text('• Track word counts'),
+          const Text('• Focus mode, fonts, word counts'),
+          const Text('• Nextcloud over WebDAV'),
           const Text('• Cross-platform: Linux, macOS, Windows, Android, iOS'),
           const SizedBox(height: 8),
-          const Text('License: GNU GPL v3'),
+          const Text('License: GNU GPL v3. Bundled fonts: SIL Open Font License 1.1.'),
         ],
       ),
       actions: [

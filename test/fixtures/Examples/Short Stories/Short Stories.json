@@ -1,0 +1,140 @@
+{
+  "format_version": 1,
+  "name": "Short Stories",
+  "author": "Anna Vahtera",
+  "author_info": "",
+  "last_opened_scene": {
+    "chapter": "Dragons",
+    "scene": "Dragons"
+  },
+  "chapters": [
+    {
+      "name": "Pet Store",
+      "scenes": [
+        "Scene1"
+      ]
+    },
+    {
+      "name": "Ember",
+      "scenes": [
+        "Scene1"
+      ]
+    },
+    {
+      "name": "Bar Encounters",
+      "scenes": [
+        "Credits",
+        "Part 1 - Bar Encounter",
+        "Part 2 - After Dinner",
+        "Part 3 - Workday"
+      ]
+    },
+    {
+      "name": "Dragons",
+      "scenes": [
+        "Dragons"
+      ]
+    },
+    {
+      "name": "Birth of a Pilot",
+      "scenes": [
+        "Scene"
+      ]
+    },
+    {
+      "name": "Birthday Dragon",
+      "scenes": [
+        "Scene"
+      ]
+    },
+    {
+      "name": "Double Agent",
+      "scenes": [
+        "Chapter I - Alex Evans"
+      ]
+    },
+    {
+      "name": "Why",
+      "scenes": [
+        "Scene"
+      ]
+    },
+    {
+      "name": "How to Love a Vampire",
+      "scenes": [
+        "Introduction",
+        "Day One"
+      ]
+    },
+    {
+      "name": "What is",
+      "scenes": [
+        "Love",
+        "Magic"
+      ]
+    },
+    {
+      "name": "Warriors and Wizards",
+      "scenes": [
+        "Scene"
+      ]
+    },
+    {
+      "name": "Neighbors",
+      "scenes": [
+        "Scene"
+      ]
+    },
+    {
+      "name": "The Lowest Spot",
+      "scenes": [
+        "Draft",
+        "The Way to the Ditch",
+        "Tenshi-sama"
+      ]
+    },
+    {
+      "name": "The Bard",
+      "scenes": [
+        "Scene"
+      ]
+    },
+    {
+      "name": "Sheena",
+      "scenes": [
+        "Scene"
+      ]
+    },
+    {
+      "name": "The Last Angel",
+      "scenes": [
+        "Scene"
+      ]
+    },
+    {
+      "name": "Piano Player",
+      "scenes": [
+        "Scene"
+      ]
+    },
+    {
+      "name": "No Future",
+      "scenes": [
+        "Scene 1",
+        "Scene 2",
+        "Scene 3",
+        "Scene 4"
+      ]
+    },
+    {
+      "name": "The Writer",
+      "scenes": [
+        "Chapter I - Tsuji Miyuko",
+        "Chapter II - Zimmer",
+        "Chapter III - MIA",
+        "Chapter IV - Complications",
+        "Chapter V - Bait"
+      ]
+    }
+  ]
+}

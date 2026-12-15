@@ -19,3 +19,14 @@ coverage/
 
 # Linux generated build output
 linux/flutter/ephemeral/
+
+# Local tooling
+.claude/
+*.log
+
+# iOS / macOS generated
+ios/Pods/
+macos/Pods/
+**/xcuserdata/
+ios/Flutter/ephemeral/
+macos/Flutter/ephemeral/

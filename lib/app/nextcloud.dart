@@ -46,12 +46,11 @@ class NextcloudStore extends WebDavStore {
   NextcloudStore({
     required this.account,
     required this.path,
-    required String password,
+    required super.password,
     required HttpDavTransport transport,
   }) : super(
           root: account.filesRoot(path),
           user: account.user,
-          password: password,
           transport: transport,
         );
 

@@ -1,3 +1,4 @@
+// ignore_for_file: avoid_relative_lib_imports
 // dart run tool/core_tests/keymap_test.dart
 import 'dart:io';
 

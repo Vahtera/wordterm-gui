@@ -1,23 +1,115 @@
-# wordterm-gui
+# Wordterm GUI
 
-A read-only graphical companion for Wordterm projects, built with Flutter.
+A graphical editor for [Wordterm](https://github.com/Vahtera/wordterm) projects. It reads and writes the
+same project folders as the terminal app (chapters, nested chapters and scenes as plain `.txt` files plus one
+`.json` file), so you can switch between the two at will, on the same files.
+
+Built with Flutter. One code base for Linux, macOS, Windows, Android and iOS/iPadOS.
+
+## Status
+
+| Platform | State |
+|---|---|
+| Linux (x64) | used daily |
+| macOS (Apple silicon) | works |
+| Android 10+ | works (tested on a tablet) |
+| iPadOS / iOS | works; Nextcloud via the built-in WebDAV connection |
+| Linux arm64 | built in CI, not run by the author |
+| Windows | should work, never tested |
+| Web | not started (see [docs/ROADMAP.md](docs/ROADMAP.md)) |
+
+## Features
+
+- Chapters, **nested chapters** and scenes; add, rename, delete, move up/down, indent/outdent.
+  All chapters start collapsed.
+- A real text editor: undo/redo, live word counts (scene, chapter, project), configurable font, size,
+  line spacing and text width. Six fonts are bundled; any installed font can be used by name.
+- **Focus mode**: just the text, in a column, with the line you are writing on kept in the vertical middle
+  (typewriter scrolling) and no scrollbars.
+- **Safe saving.** You edit a local working copy; *Save* writes it back (after asking, like terminal
+  Wordterm). If the project changed on disk in the meantime (Nextcloud sync, the terminal app, another
+  device), you are asked before anything is overwritten.
+- **Crash recovery.** If the app dies with unsaved changes, the next start offers to restore them.
+- **Nextcloud over WebDAV** on every platform, using an app password kept in the system keychain.
+- Uses Wordterm's own `config.toml` for author name, default folder, theme and key bindings; key bindings
+  can also be changed inside the app.
+- Touch friendly: the navigator becomes a drawer on narrow screens, large rows, toolbar buttons for every
+  structural action.
+
+## Getting started
+
+You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable channel, Dart 3.5 or newer).
+
+```sh
+git clone https://github.com/Vahtera/wordterm-gui
+cd wordterm-gui
+flutter pub get
+flutter run -d linux        # or: macos, windows, or a connected device (flutter devices)
+```
+
+Per-platform notes (Linux packages, Xcode signing, Android, iPad) are in
+[docs/PLATFORMS.md](docs/PLATFORMS.md).
+
+## Opening a project
+
+| Where the project is | How |
+|---|---|
+| A normal folder (Linux, macOS, Windows) | *File → Open project…* and pick the project folder |
+| A folder on Android | *Open project…* → pick the folder in the system picker |
+| "On My iPad" or iCloud Drive | *Open project…* → pick the folder in Files |
+| Nextcloud (any platform, and the only way for Nextcloud on iOS) | *File → Open from Nextcloud…* |
+
+A project folder contains exactly one `.json` file; scenes are `.txt` files in folders named after the
+chapters. See Wordterm's documentation for the format. Both format versions are understood (version 1:
+chapters hold scenes; version 2: chapters may hold chapters). A project is only written as version 2
+once you actually nest a chapter, so older Wordterm builds keep working.
+
+Details on Nextcloud: [docs/NEXTCLOUD.md](docs/NEXTCLOUD.md).
+
+## Keys
+
+Defaults (the same as Wordterm's; change them in *Settings → Key bindings…* or in `config.toml`):
+
+| | |
+|---|---|
+| Save | `Ctrl+S` |
+| Switch navigator / editor | `Tab` |
+| Focus mode | `Ctrl+0` (leave with `Esc`) |
+| Help / key list | `Ctrl+H` |
+| Quit | `Ctrl+Q` |
+| In the navigator: rename | `Ctrl+R` |
+| Move up / down | `Ctrl+↑` / `Ctrl+↓` |
+| Indent / outdent | `Ctrl+→` / `Ctrl+←` |
+| Add scene / add chapter | `Ctrl++` / `Ctrl+Shift++` |
+| Delete | `Ctrl+-` or `Del` |
+
+Also: `Ctrl+O` open, `Ctrl+N` new project, `F9` reload from disk. On macOS `Cmd` acts as `Ctrl`.
+Bindings changed in the app are stored in the app only; Wordterm's `config.toml` is never modified.
 
 ## Development
 
-Install the Flutter SDK and the platform prerequisites listed in the [Flutter Linux setup guide](https://docs.flutter.dev/platform-integration/linux/install-linux). Then fetch dependencies and run the app:
-
-```sh
-flutter pub get
-flutter run -d linux
-```
-
-Run the checks with:
-
 ```sh
 flutter analyze
-flutter test
+flutter test                  # settings and config parsing
+tool/run_core_tests.sh        # the project/storage logic, plain Dart, fast
 ```
 
-The Linux release opens project folders read-only, follows JSON chapter and scene order, and displays selectable scene text with scene, chapter, and project word counts. Missing scene files appear empty with a warning. Desktop has a resizable Navigator/Reader split, arrow/Enter navigation, configurable Wordterm F3/F11 bindings, and focus mode. Reader preferences include serif/monospace type, text size, wrapping, light/dark/system appearance, Wordterm's built-in themes, and optional reopening of the last project. Import a `theme.conf` from Reading preferences.
+The core logic (`lib/core`) has no Flutter dependency; its tests run against the projects in
+`test/fixtures`, including a fake WebDAV server. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Linux release artifacts for x86_64 and arm64 are produced by GitHub Actions. The app reads only `author_name`, `default_save_path`, `theme`, its `[themes]` overrides, and `[keys]` from Linux Wordterm config; it can also import the adjacent Wordterm `theme.conf`. See [TESTING.md](TESTING.md) for the manual Linux checklist. Recent folders, last scene, layout width, theme, and reader preferences are stored in app settings; the app never writes to the project folder or Wordterm's `config.toml`/`theme.conf`.
+```
+lib/core   project model and operations, working-copy session, storage (folder, WebDAV), workspace state
+lib/app    platform glue: key bindings, folder pickers (Android/iOS bridge), Nextcloud account, fonts
+lib/ui     screens and dialogs
+lib/settings  app settings, Wordterm config.toml and theme parsing
+android/ ios/ macos/ linux/   native projects (the Android and iOS folder bridges live here)
+tool/      test runner and the core test suites
+docs/      architecture, platforms, Nextcloud, roadmap
+```
+
+## License
+
+GNU General Public License v3.0, see [LICENSE](LICENSE).
+
+The bundled fonts (Literata, Lora, EB Garamond, Atkinson Hyperlegible, Courier Prime, JetBrains Mono) are
+licensed under the SIL Open Font License 1.1; see [assets/fonts/README.md](assets/fonts/README.md).

@@ -1,4 +1,5 @@
-// dart run tool/core_tests/workspace_test.dart <path to Examples folder>
+// ignore_for_file: avoid_relative_lib_imports
+// dart run tool/core_tests/workspace_test.dart [path to Examples folder]
 import 'dart:io';
 
 import '../../lib/core/errors.dart';
@@ -30,7 +31,7 @@ void copyDir(String from, String to) {
 }
 
 Future<void> main(List<String> args) async {
-  final examples = args.isNotEmpty ? args[0] : 'Examples';
+  final examples = args.isNotEmpty ? args[0] : 'test/fixtures/Examples';
   final tmp = Directory.systemTemp.createTempSync('wt-ws-test-').path;
   final orig = '$tmp/Example';
   copyDir('$examples/Example', orig);

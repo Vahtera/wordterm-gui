@@ -1,0 +1,35 @@
+{
+  "format_version": 1,
+  "name": "Example",
+  "author": "Anna Vahtera",
+  "author_info": "",
+  "last_opened_scene": {
+    "chapter": "Chapter1",
+    "scene": "Scene1"
+  },
+  "chapters": [
+    {
+      "name": "Chapter1",
+      "scenes": [
+        "Scene1",
+        "Test"
+      ]
+    },
+    {
+      "name": "Chapter II",
+      "scenes": [
+        {
+          "name": "Test",
+          "file": "Test_2"
+        },
+        "Test2"
+      ]
+    },
+    {
+      "name": "Chapter C",
+      "scenes": [
+        "Perkele"
+      ]
+    }
+  ]
+}

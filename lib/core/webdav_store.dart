@@ -259,7 +259,7 @@ class WebDavStore implements ProjectStore {
 
 // ---------------------------------------------------------------- XML
 
-/// One <response> of a multistatus answer.
+/// One `<response>` of a multistatus answer.
 class DavResponseEntry {
   const DavResponseEntry(this.segments, this.isDir, this.fingerprint);
 

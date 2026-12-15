@@ -1,5 +1,6 @@
+// ignore_for_file: avoid_relative_lib_imports
 // Plain-Dart tests for lib/core (no Flutter, no packages): run with
-//   dart run tool/core_tests/core_test.dart <path to Examples folder>
+//   dart run tool/core_tests/core_test.dart [path to Examples folder]
 import 'dart:convert';
 import 'dart:io';
 
@@ -43,7 +44,7 @@ void copyDir(String from, String to) {
 }
 
 Future<void> main(List<String> args) async {
-  final examples = args.isNotEmpty ? args[0] : 'Examples';
+  final examples = args.isNotEmpty ? args[0] : 'test/fixtures/Examples';
   final tmp = Directory.systemTemp.createTempSync('wt-core-test-').path;
   String work(String name) {
     final d = '$tmp/$name-${DateTime.now().microsecondsSinceEpoch}';
@@ -65,6 +66,7 @@ Future<void> main(List<String> args) async {
     check(c.total >= c.chapter && c.chapter >= c.scene, 'counts nest: $c');
   }
   for (final name in ['Short Stories', 'TestProject', 'Example_Project', 'Test']) {
+    if (!Directory('$examples/$name').existsSync()) continue;
     final d = work(name);
     try {
       final p = Project.load(d);

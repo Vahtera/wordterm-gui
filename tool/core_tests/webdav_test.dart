@@ -1,4 +1,5 @@
-// dart run tool/core_tests/webdav_test.dart <path to Examples folder>
+// ignore_for_file: avoid_relative_lib_imports
+// dart run tool/core_tests/webdav_test.dart [path to Examples folder]
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -61,7 +62,7 @@ void copyDir(String from, String to) {
 }
 
 Future<void> main(List<String> args) async {
-  final examples = args.isNotEmpty ? args[0] : 'Examples';
+  final examples = args.isNotEmpty ? args[0] : 'test/fixtures/Examples';
   final tmp = Directory.systemTemp.createTempSync('wt-dav-test-').path;
   final storage = '$tmp/storage'; // what the "server" serves (a user's file area)
   copyDir('$examples/Example', '$storage/Novels/Example');

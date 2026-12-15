@@ -19,7 +19,7 @@ bool pathExists(String path) =>
 /// readers (and a crash) never see a half-written file.
 void writeFileAtomic(String path, List<int> data) {
   final dir = File(path).parent.path;
-  final tmp = File('$dir$_sep.wordterm-${pid}-${_tmpCounter++}.tmp');
+  final tmp = File('$dir$_sep.wordterm-$pid-${_tmpCounter++}.tmp');
   try {
     final raf = tmp.openSync(mode: FileMode.write);
     try {

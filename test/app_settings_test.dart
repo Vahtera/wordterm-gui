@@ -73,4 +73,11 @@ void main() {
     await settings.setReaderTypeface(ReaderTypeface.monospace);
     expect(settings.editorFont, 'jetbrainsmono');
   });
+
+  test('asking before saving is on by default and can be turned off', () async {
+    final settings = await AppSettings.load();
+    expect(settings.confirmSave, isTrue);
+    await settings.setConfirmSave(false);
+    expect(settings.confirmSave, isFalse);
+  });
 }

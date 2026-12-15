@@ -172,6 +172,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (running != null) await running; // never leave in the middle of a save
     final ws = _ws;
     if (ws == null || !ws.hasUnsavedChanges) return true;
+    if (!context.mounted) return false;
     final choice = await askUnsaved(context, ws.title);
     switch (choice) {
       case UnsavedChoice.cancel:
@@ -312,6 +313,30 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     }
   }
 
+  /// Save as asked by the user (Ctrl+S, the Save button or menu): asks first,
+  /// unless the setting is off. Saves that follow another confirmation (the
+  /// "unsaved changes" prompt) call [_save] directly.
+  Future<bool> _requestSave() async {
+    final ws = _ws;
+    if (ws == null) return false;
+    if (_saveRun != null) return _saveRun!; // already saving: join it
+    if (!ws.hasUnsavedChanges) {
+      _toast('Nothing to save.');
+      return true;
+    }
+    if (_settings.confirmSave) {
+      final ok = await confirm(
+        context,
+        title: 'Save project?',
+        message: 'Write your changes to "${ws.title}"?  (y/n)',
+        confirmLabel: 'Save',
+        yesNoKeys: true,
+      );
+      if (!ok || !mounted) return false;
+    }
+    return _save();
+  }
+
   /// Saves; a second request while one is running joins it.
   Future<bool> _save() {
     final running = _saveRun;
@@ -334,8 +359,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       _toast('Saved.');
       return true;
     } on OriginalChangedException {
-      if (!mounted) return false;
-      switch (await askOutsideChange(context)) {
+      if (!context.mounted) return false;
+      final choice = await askOutsideChange(context);
+      switch (choice) {
         case OutsideChoice.cancel:
           return false;
         case OutsideChoice.overwrite:
@@ -652,7 +678,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
     if (_ws != null) {
       if (_matches(_chord('save'), e)) {
-        unawaited(_save());
+        unawaited(_requestSave());
         return KeyEventResult.handled;
       }
       if (_matches(_chord('screenwriter'), e)) {
@@ -884,7 +910,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                 child: const Text('Open recent'),
               ),
               const Divider(height: 1),
-              _item('Save', open ? () => unawaited(_save()) : null, hint: _hint('save')),
+              _item('Save', open ? () => unawaited(_requestSave()) : null, hint: _hint('save')),
               _item('Reload from disk', open ? () => unawaited(_reload()) : null, hint: 'f9'),
               _item('Close project', open ? () => unawaited(_closeProject()) : null),
               if (!platform.isMobile) ...[
@@ -1103,7 +1129,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             builder: (_) => IconButton(
               tooltip: 'Save (${_hint('save')})',
               icon: const Icon(Icons.save_outlined),
-              onPressed: (ws.hasUnsavedChanges && _saveRun == null) ? _save : null,
+              onPressed: (ws.hasUnsavedChanges && _saveRun == null) ? _requestSave : null,
             ),
           ),
           PopupMenuButton<String>(
