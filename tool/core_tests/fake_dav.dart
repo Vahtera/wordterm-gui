@@ -1,4 +1,3 @@
-// ignore_for_file: avoid_relative_lib_imports
 // A small WebDAV server over a directory, for tests. Mimics what Nextcloud
 // does where it matters: Depth 1 PROPFIND, ETags, recursive DELETE, 405 on
 // existing MKCOL, 409 when a parent is missing, and no redirect following.
@@ -6,7 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import '../../lib/core/dav_transport.dart';
+import 'package:wordterm_gui/core/dav_transport.dart';
 
 class FakeDav {
   FakeDav(this.dir, {this.user = 'anna', this.password = 'secret'});

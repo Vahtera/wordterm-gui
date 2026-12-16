@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app/fonts.dart';
 import '../settings/app_settings.dart';
@@ -33,7 +33,7 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
   late double _lineHeight;
   late TextWidth _textWidth;
   late final TextEditingController _customFont;
-  late bool _confirmSave;
+  late bool _wordWrap;
   late bool _reopenLastProject;
   late String _themeId;
   String? _importError;
@@ -47,7 +47,7 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
     _lineHeight = widget.settings.editorLineHeight;
     _textWidth = widget.settings.textWidth;
     _customFont = TextEditingController(text: widget.settings.editorCustomFont);
-    _confirmSave = widget.settings.confirmSave;
+    _wordWrap = widget.settings.wordWrap;
     _reopenLastProject = widget.settings.reopenLastProject;
     _themeId = widget.settings.themeId;
   }
@@ -100,10 +100,10 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
     widget.onChanged();
   }
 
-  Future<void> _setConfirmSave(bool value) async {
-    await widget.settings.setConfirmSave(value);
+  Future<void> _setWordWrap(bool value) async {
+    await widget.settings.setWordWrap(value);
     if (!mounted) return;
-    setState(() => _confirmSave = value);
+    setState(() => _wordWrap = value);
   }
 
   Future<void> _setReopenLastProject(bool value) async {
@@ -325,10 +325,9 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Ask before saving'),
-                subtitle: const Text('Like terminal Wordterm: "Save project? (y/n)"'),
-                value: _confirmSave,
-                onChanged: _setConfirmSave,
+                title: const Text('Word wrap'),
+                value: _wordWrap,
+                onChanged: _setWordWrap,
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

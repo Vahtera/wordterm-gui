@@ -1,9 +1,8 @@
-// ignore_for_file: avoid_relative_lib_imports
 // dart run tool/core_tests/keymap_test.dart
 import 'dart:io';
 
-import '../../lib/app/chords.dart';
-import '../../lib/app/keymap.dart';
+import 'package:wordterm_gui/app/chords.dart';
+import 'package:wordterm_gui/app/keymap.dart';
 
 int _fail = 0, _pass = 0;
 void check(bool ok, String what) {

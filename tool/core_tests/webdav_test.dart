@@ -1,16 +1,15 @@
-// ignore_for_file: avoid_relative_lib_imports
-// dart run tool/core_tests/webdav_test.dart [path to Examples folder]
+// dart run tool/core_tests/webdav_test.dart <path to Examples folder>
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import '../../lib/core/errors.dart';
-import '../../lib/core/model.dart';
-import '../../lib/core/project.dart';
-import '../../lib/core/store.dart';
-import '../../lib/core/webdav_store.dart';
-import '../../lib/core/workspace.dart';
-import '../../lib/core/dav_transport.dart';
+import 'package:wordterm_gui/core/errors.dart';
+import 'package:wordterm_gui/core/model.dart';
+import 'package:wordterm_gui/core/project.dart';
+import 'package:wordterm_gui/core/store.dart';
+import 'package:wordterm_gui/core/webdav_store.dart';
+import 'package:wordterm_gui/core/workspace.dart';
+import 'package:wordterm_gui/core/dav_transport.dart';
 import 'fake_dav.dart';
 
 /// Fails the first [failures] requests (as a proxy would), then behaves.
@@ -62,7 +61,7 @@ void copyDir(String from, String to) {
 }
 
 Future<void> main(List<String> args) async {
-  final examples = args.isNotEmpty ? args[0] : 'test/fixtures/Examples';
+  final examples = args.isNotEmpty ? args[0] : 'Examples';
   final tmp = Directory.systemTemp.createTempSync('wt-dav-test-').path;
   final storage = '$tmp/storage'; // what the "server" serves (a user's file area)
   copyDir('$examples/Example', '$storage/Novels/Example');

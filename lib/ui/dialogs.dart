@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/names.dart';
 
@@ -85,45 +84,17 @@ Future<bool> confirm(
   required String title,
   required String message,
   String confirmLabel = 'OK',
-  bool yesNoKeys = false,
 }) async {
   final r = await showDialog<bool>(
     context: context,
-    builder: (ctx) {
-      Widget dialog = AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-          // Enter confirms: the confirm button has the focus from the start.
-          FilledButton(
-            autofocus: yesNoKeys,
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(confirmLabel),
-          ),
-        ],
-      );
-      if (yesNoKeys) {
-        // Like terminal Wordterm: y = yes, n = no.
-        dialog = Focus(
-          onKeyEvent: (node, e) {
-            if (e is! KeyDownEvent) return KeyEventResult.ignored;
-            final c = e.character?.toLowerCase();
-            if (c == 'y') {
-              Navigator.of(ctx).pop(true);
-              return KeyEventResult.handled;
-            }
-            if (c == 'n') {
-              Navigator.of(ctx).pop(false);
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
-          },
-          child: dialog,
-        );
-      }
-      return dialog;
-    },
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(confirmLabel)),
+      ],
+    ),
   );
   return r ?? false;
 }

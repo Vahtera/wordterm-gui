@@ -1,20 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AboutDialog extends StatelessWidget {
-  const AboutDialog({this.version = '0.2.0', super.key});
+  const AboutDialog({this.version = '0.1.0', super.key});
 
   final String version;
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Row(
-        children: [
-          Image.asset('assets/icon/app_icon.png', width: 56, height: 56, filterQuality: FilterQuality.medium),
-          const SizedBox(width: 14),
-          const Text('Wordterm'),
-        ],
-      ),
+      title: const Text('Wordterm'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -27,11 +21,10 @@ class AboutDialog extends StatelessWidget {
           const SizedBox(height: 4),
           const Text('• Chapters, nested chapters and scenes'),
           const Text('• Write and edit your scenes'),
-          const Text('• Focus mode, fonts, word counts'),
-          const Text('• Nextcloud over WebDAV'),
+          const Text('• Track word counts'),
           const Text('• Cross-platform: Linux, macOS, Windows, Android, iOS'),
           const SizedBox(height: 8),
-          const Text('License: GNU GPL v3. Bundled fonts: SIL Open Font License 1.1.'),
+          const Text('License: GNU GPL v3'),
         ],
       ),
       actions: [
