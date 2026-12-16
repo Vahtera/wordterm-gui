@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'app/platform.dart' as platform;
 import 'settings/app_settings.dart';

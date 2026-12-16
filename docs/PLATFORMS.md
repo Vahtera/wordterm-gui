@@ -8,6 +8,10 @@ flutter run -d linux
 `libsecret` and `libjsoncpp` are needed by the secure-storage plugin (Nextcloud app password). The password is
 kept by the desktop's secret service (KDE Wallet, GNOME Keyring); one must be running.
 
+**Icon in the menu and task bar.** The window icon is set from the bundled image, which is enough on X11. On
+Wayland (KDE Plasma 6 default) the shell takes it from a desktop entry; install one for your user with
+`flutter build linux && linux/packaging/install-desktop-entry.sh`.
+
 ## macOS
 ```sh
 flutter run -d macos

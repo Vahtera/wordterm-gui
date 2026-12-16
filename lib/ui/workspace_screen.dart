@@ -999,8 +999,19 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               : ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
-                    Text('Welcome', style: theme.textTheme.headlineMedium),
-                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Image.asset(
+                          'assets/icon/app_icon.png',
+                          width: 72,
+                          height: 72,
+                          filterQuality: FilterQuality.medium,
+                        ),
+                        const SizedBox(width: 16),
+                        Text('Welcome', style: theme.textTheme.headlineMedium),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
                     Wrap(
                       spacing: 12,
                       runSpacing: 8,

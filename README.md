@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon/app_icon.png" width="128" alt="Wordterm GUI icon"></p>
+
 # Wordterm GUI
 
 A graphical editor for [Wordterm](https://github.com/Vahtera/wordterm) projects. It reads and writes the

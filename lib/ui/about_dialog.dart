@@ -8,7 +8,13 @@ class AboutDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Wordterm'),
+      title: Row(
+        children: [
+          Image.asset('assets/icon/app_icon.png', width: 56, height: 56, filterQuality: FilterQuality.medium),
+          const SizedBox(width: 14),
+          const Text('Wordterm'),
+        ],
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

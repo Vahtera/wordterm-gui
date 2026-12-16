@@ -1,13 +1,12 @@
-// ignore_for_file: avoid_relative_lib_imports
-// dart run tool/core_tests/recovery_test.dart [path to Examples folder]
+// dart run tool/core_tests/recovery_test.dart <path to Examples folder>
 import 'dart:io';
 
-import '../../lib/core/errors.dart';
-import '../../lib/core/model.dart';
-import '../../lib/core/project.dart';
-import '../../lib/core/session.dart';
-import '../../lib/core/store.dart';
-import '../../lib/core/workspace.dart';
+import 'package:wordterm_gui/core/errors.dart';
+import 'package:wordterm_gui/core/model.dart';
+import 'package:wordterm_gui/core/project.dart';
+import 'package:wordterm_gui/core/session.dart';
+import 'package:wordterm_gui/core/store.dart';
+import 'package:wordterm_gui/core/workspace.dart';
 
 int _fail = 0, _pass = 0;
 void check(bool ok, String what) {
@@ -32,7 +31,7 @@ void copyDir(String from, String to) {
 }
 
 Future<void> main(List<String> args) async {
-  final examples = args.isNotEmpty ? args[0] : 'test/fixtures/Examples';
+  final examples = args.isNotEmpty ? args[0] : 'Examples';
   final tmp = Directory.systemTemp.createTempSync('wt-recover-test-').path;
   final base = '$tmp/sessions';
 

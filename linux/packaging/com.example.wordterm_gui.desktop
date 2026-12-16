@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Wordterm
+GenericName=Writing app
+Comment=Write novels and stories in Wordterm projects
+Exec=@EXEC@
+Icon=com.example.wordterm_gui
+Terminal=false
+Categories=Office;TextEditor;Utility;
+StartupWMClass=com.example.wordterm_gui
