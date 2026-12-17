@@ -1,0 +1,26 @@
+display_name: Wordterm GUI
+package_name: wordterm-gui
+icon: assets/icon/app_icon.png
+summary: A simple writing application
+group: Applications/Editors
+vendor: Anna Vahtera
+packager: Anna Vahtera
+packager_email: anna@annavahtera.com
+license: GPL-3.0-only
+url: https://github.com/Vahtera/wordterm-gui
+
+requires:
+  - libsecret
+  - jsoncpp
+
+keywords:
+  - Writing
+  - Editor
+  - Wordterm
+
+generic_name: Wordterm GUI
+categories:
+  - Utility
+  - TextEditor
+
+startup_notify: true

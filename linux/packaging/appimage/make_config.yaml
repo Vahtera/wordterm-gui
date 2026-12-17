@@ -1,0 +1,14 @@
+display_name: Wordterm GUI
+icon: assets/icon/app_icon.png
+
+keywords:
+  - Writing
+  - Editor
+  - Wordterm
+
+generic_name: Wordterm GUI
+categories:
+  - Utility
+  - TextEditor
+
+startup_notify: true

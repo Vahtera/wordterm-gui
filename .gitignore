@@ -4,6 +4,7 @@
 .pub/
 build/
 coverage/
+dist/
 
 # Generated plugin and platform files
 .flutter-plugins

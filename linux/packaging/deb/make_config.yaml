@@ -1,0 +1,29 @@
+display_name: Wordterm GUI
+package_name: wordterm-gui
+maintainer:
+  name: Anna Vahtera
+  email: anna@annavahtera.com
+priority: optional
+section: editors
+installed_size: 50000
+essential: false
+icon: assets/icon/app_icon.png
+
+dependencies:
+  - libgtk-3-0
+  - libblkid1
+  - liblzma5
+  - libsecret-1-0
+  - libjsoncpp25
+
+keywords:
+  - Writing
+  - Editor
+  - Wordterm
+
+generic_name: Wordterm GUI
+categories:
+  - Utility
+  - TextEditor
+
+startup_notify: true

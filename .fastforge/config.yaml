@@ -1,0 +1,8 @@
+project:
+  display_name: Wordterm GUI
+  app_id: com.vahtera.wordterm
+  description: A simple writing application
+  homepage: https://github.com/Vahtera/wordterm-gui
+  license: GPL v3
+  maintainer: Anna Vahtera <anna@annavahtera.com>
+  icon: assets/icon/app_icon.png
