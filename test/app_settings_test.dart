@@ -80,4 +80,17 @@ void main() {
     await settings.setConfirmSave(false);
     expect(settings.confirmSave, isFalse);
   });
+
+  test('author name and default folders for new projects', () async {
+    final settings = await AppSettings.load();
+    expect(settings.authorName, '');
+    expect(settings.defaultProjectFolder, '');
+    expect(settings.lastProjectParent, '');
+    await settings.setAuthorName('  Anna V.  ');
+    await settings.setDefaultProjectFolder('/home/anna/Novels');
+    await settings.setLastProjectParent('/home/anna/Other');
+    expect(settings.authorName, 'Anna V.');
+    expect(settings.defaultProjectFolder, '/home/anna/Novels');
+    expect(settings.lastProjectParent, '/home/anna/Other');
+  });
 }

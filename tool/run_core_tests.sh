@@ -5,7 +5,7 @@ set -u
 cd "$(dirname "$0")/.."
 examples="${1:-test/fixtures/Examples}"
 status=0
-for t in core workspace recovery webdav dav_account keymap fonts_tree fixtures; do
+for t in core workspace recovery webdav dav_account keymap fonts_tree fixtures names; do
   out=$(dart run "tool/core_tests/${t}_test.dart" "$examples" 2>&1)
   code=$?
   printf '%-12s %s\n' "$t" "$(printf '%s' "$out" | tail -1)"

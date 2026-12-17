@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../app/dav_account.dart';
 import '../app/http_dav_transport.dart';
@@ -7,42 +7,82 @@ import '../core/errors.dart';
 import '../core/webdav_store.dart';
 import '../settings/app_settings.dart';
 
-/// Signs in to Nextcloud (if needed), lets the user browse to a project folder
-/// and returns a store for it; null if cancelled.
+/// Opens a project from Nextcloud: signs in if needed, lets the user browse to
+/// the project folder, and returns a store for it (null if cancelled).
+///
+/// The server and user name are remembered, and so is the password (in the
+/// secure storage), so normally the sign-in form is skipped and the folder
+/// browser opens right away. "Change account…" in the browser goes back to the form.
 Future<NextcloudStore?> openFromNextcloud(BuildContext context, AppSettings settings) async {
-  final login = await showDialog<_Login>(
-    context: context,
-    builder: (_) => _ConnectDialog(
-      server: settings.davServer,
-      user: settings.davUser,
-    ),
-  );
-  if (login == null || !context.mounted) return null;
-  if (!login.stored) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('The password could not be stored securely, so you will have to '
-          'enter it again next time.'),
-      duration: Duration(seconds: 6),
-    ));
+  DavAccount? account;
+  String? password;
+  if (settings.davServer.isNotEmpty && settings.davUser.isNotEmpty) {
+    final saved = DavAccount(settings.davServer, settings.davUser);
+    final pw = await DavCredentials.read(saved);
+    if (pw != null && pw.isNotEmpty) {
+      account = saved;
+      password = pw;
+    }
   }
-  final transport = HttpDavTransport();
-  final root = NextcloudStore(
-    account: login.account,
-    path: const [],
-    password: login.password,
-    transport: transport,
-  );
-  final path = await showDialog<List<String>>(
-    context: context,
-    builder: (_) => _FolderBrowser(store: root),
-  );
-  if (path == null) return null;
-  return NextcloudStore(
-    account: login.account,
-    path: path,
-    password: login.password,
-    transport: transport,
-  );
+
+  while (true) {
+    if (!context.mounted) return null;
+    if (account == null || password == null) {
+      final login = await showDialog<_Login>(
+        context: context,
+        builder: (_) => _ConnectDialog(server: settings.davServer, user: settings.davUser),
+      );
+      if (login == null || !context.mounted) return null;
+      account = login.account;
+      password = login.password;
+      await settings.setDavAccount(account.server, account.user);
+      if (!login.stored && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('The password could not be stored securely, so you will have to '
+              'enter it again next time.'),
+          duration: Duration(seconds: 6),
+        ));
+      }
+    }
+    if (!context.mounted) return null;
+
+    final transport = HttpDavTransport();
+    final root = NextcloudStore(
+      account: account,
+      path: const [],
+      password: password,
+      transport: transport,
+    );
+    final start = settings.davLastFolder.split('/').where((e) => e.isNotEmpty).toList();
+    final result = await showDialog<_BrowseResult>(
+      context: context,
+      builder: (_) => _FolderBrowser(store: root, startPath: start),
+    );
+    if (result == null) return null;
+    if (result.changeAccount) {
+      account = null;
+      password = null;
+      continue;
+    }
+    final path = result.path!;
+    await settings.setDavLastFolder(path.sublist(0, path.length - 1).join('/'));
+    return NextcloudStore(
+      account: account,
+      path: path,
+      password: password,
+      transport: transport,
+    );
+  }
+}
+
+/// What the folder browser returns: a chosen project folder, or "use another account".
+class _BrowseResult {
+  const _BrowseResult.folder(List<String> this.path) : changeAccount = false;
+  const _BrowseResult.change()
+      : path = null,
+        changeAccount = true;
+  final List<String>? path;
+  final bool changeAccount;
 }
 
 class _Login {
@@ -192,17 +232,19 @@ class _ConnectDialogState extends State<_ConnectDialog> {
 
 /// Browse the account's folders and pick the project folder.
 class _FolderBrowser extends StatefulWidget {
-  const _FolderBrowser({required this.store});
+  const _FolderBrowser({required this.store, this.startPath = const []});
   final NextcloudStore store;
+  final List<String> startPath;
 
   @override
   State<_FolderBrowser> createState() => _FolderBrowserState();
 }
 
 class _FolderBrowserState extends State<_FolderBrowser> {
-  List<String> _path = [];
+  late List<String> _path = List<String>.of(widget.startPath);
   List<DavItem>? _items;
   String? _error;
+  bool _firstLoad = true;
 
   @override
   void initState() {
@@ -221,10 +263,19 @@ class _FolderBrowserState extends State<_FolderBrowser> {
       if (!mounted || wanted.join('/') != _path.join('/')) return;
       setState(() => _items = items);
     } on ProjectException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (!mounted) return;
+      if (_firstLoad && _path.isNotEmpty) {
+        // the folder used last time is gone: start at the top instead
+        _firstLoad = false;
+        _path = [];
+        _load();
+        return;
+      }
+      setState(() => _error = e.message);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
+    _firstLoad = false;
   }
 
   void _go(List<String> path) {
@@ -242,7 +293,8 @@ class _FolderBrowserState extends State<_FolderBrowser> {
     final looksLikeProject = items != null && items.any((e) => !e.isDir && e.name.toLowerCase().endsWith('.json'));
 
     return AlertDialog(
-      title: const Text('Choose the project folder'),
+      title: Text('Choose the project folder\n${widget.store.account.user} @ ${Uri.tryParse(widget.store.account.server)?.host ?? widget.store.account.server}',
+          style: theme.textTheme.titleMedium),
       content: SizedBox(
         width: 480,
         height: 420,
@@ -300,9 +352,15 @@ class _FolderBrowserState extends State<_FolderBrowser> {
         ),
       ),
       actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(const _BrowseResult.change()),
+          child: const Text('Change account…'),
+        ),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
-          onPressed: (_path.isEmpty || _items == null) ? null : () => Navigator.of(context).pop(_path),
+          onPressed: (_path.isEmpty || _items == null)
+              ? null
+              : () => Navigator.of(context).pop(_BrowseResult.folder(List<String>.of(_path))),
           child: const Text('Open this folder'),
         ),
       ],

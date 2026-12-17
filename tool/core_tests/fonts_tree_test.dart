@@ -1,9 +1,10 @@
+// ignore_for_file: avoid_relative_lib_imports
 // dart run tool/core_tests/fonts_tree_test.dart
 import 'dart:io';
 
-import 'package:wordterm_gui/app/fonts.dart';
-import 'package:wordterm_gui/app/tree_rows.dart';
-import 'package:wordterm_gui/core/model.dart';
+import '../../lib/app/fonts.dart';
+import '../../lib/app/tree_rows.dart';
+import '../../lib/core/model.dart';
 
 int _fail = 0, _pass = 0;
 void check(bool ok, String what) {

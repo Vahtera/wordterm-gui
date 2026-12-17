@@ -1,7 +1,8 @@
+// ignore_for_file: avoid_relative_lib_imports
 // dart run tool/core_tests/dav_account_test.dart
 import 'dart:io';
 
-import 'package:wordterm_gui/app/dav_account.dart';
+import '../../lib/app/dav_account.dart';
 
 int _fail = 0, _pass = 0;
 void check(bool ok, String what) {

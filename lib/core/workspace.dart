@@ -52,8 +52,12 @@ class Workspace {
 
   // ------------------------------------------------------------ opening
 
-  static Future<Workspace> open(ProjectStore store, {required String tempBase}) async {
-    final s = await Session.open(store, tempBase: tempBase);
+  static Future<Workspace> open(
+    ProjectStore store, {
+    required String tempBase,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final s = await Session.open(store, tempBase: tempBase, onProgress: onProgress);
     try {
       return Workspace._(s, s.loadProject());
     } catch (_) {

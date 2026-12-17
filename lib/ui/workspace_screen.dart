@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse, AppExitType;
 
 import 'package:file_selector/file_selector.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/chords.dart';
@@ -12,6 +12,7 @@ import '../app/platform.dart' as platform;
 import '../app/tree_rows.dart';
 import '../core/errors.dart';
 import '../core/model.dart';
+import '../core/names.dart';
 import '../core/session.dart';
 import '../core/store.dart';
 import '../core/workspace.dart';
@@ -56,6 +57,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   /// Chapters shown open in the navigator (by path); all others start collapsed.
   final Set<String> _expanded = {};
   bool _busy = false;
+  String _busyText = 'Working…';
   Future<bool>? _saveRun; // the save in progress, if any
   bool _focusMode = false;
   double _navWidth = 280;
@@ -112,7 +114,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   }
 
   Future<void> _recover(RecoverableSession r) async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _busyText = 'Recovering…';
+    });
     try {
       final store = await platform.resolveStore(r.storeDescription);
       if (store == null) {
@@ -172,6 +177,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (running != null) await running; // never leave in the middle of a save
     final ws = _ws;
     if (ws == null || !ws.hasUnsavedChanges) return true;
+    if (!context.mounted) return false;
     final choice = await askUnsaved(context, ws.title);
     switch (choice) {
       case UnsavedChoice.cancel:
@@ -201,9 +207,18 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   Future<void> _openStore(ProjectStore store) async {
     if (!await _confirmLeave()) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _busyText = 'Opening…';
+    });
     try {
-      final ws = await Workspace.open(store, tempBase: platform.workingCopyBase);
+      final ws = await Workspace.open(
+        store,
+        tempBase: platform.workingCopyBase,
+        onProgress: (done, total) {
+          if (mounted && total > 0) setState(() => _busyText = 'Opening…  $done of $total files');
+        },
+      );
       _adopt(ws);
       await _rememberStore(store);
     } on ProjectException catch (e) {
@@ -277,22 +292,31 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       return;
     }
     final cfg = widget.wordtermConfig;
-    final defaultParent = platform.isDesktop &&
-            cfg.defaultSavePath.isNotEmpty &&
-            Directory(cfg.defaultSavePath).existsSync()
-        ? cfg.defaultSavePath
-        : '';
+    final author = _settings.authorName.isNotEmpty ? _settings.authorName : cfg.authorName;
+    // Where to create: the folder set in the preferences, else Wordterm's config.toml
+    // (desktop), else the folder used last time.
+    var defaultParent = _settings.defaultProjectFolder;
+    if (defaultParent.isEmpty && platform.isDesktop && cfg.defaultSavePath.isNotEmpty) {
+      defaultParent = cfg.defaultSavePath;
+    }
+    if (defaultParent.isEmpty) defaultParent = _settings.lastProjectParent;
+    if (platform.isDesktop && defaultParent.isNotEmpty && !Directory(defaultParent).existsSync()) {
+      defaultParent = '';
+    }
     final req = await askNewProject(
       context,
-      author: cfg.authorName,
+      author: author,
       parent: defaultParent,
-      pickFolder: () => platform.pickFolder(confirmText: 'Choose'),
+      pickFolder: () => platform.pickFolderDescriptor(confirmText: 'Choose'),
       parentLabel: platform.labelForDescriptor,
       editableParent: platform.isDesktop,
     );
     if (req == null || !mounted) return;
     if (!await _confirmLeave()) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _busyText = 'Creating the project…';
+    });
     ProjectStore? store;
     try {
       store = await platform.createProjectFolder(req.parent, req.name);
@@ -304,12 +328,37 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       );
       _adopt(ws);
       await _rememberStore(store);
+      await _settings.setLastProjectParent(req.parent);
     } catch (e) {
       if (store != null) await platform.discardProjectFolder(store);
       _toast('Could not create the project: ${e is ProjectException ? e.message : e}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Save as asked by the user (Ctrl+S, the Save button or menu): asks first,
+  /// unless the setting is off. Saves that follow another confirmation (the
+  /// "unsaved changes" prompt) call [_save] directly.
+  Future<bool> _requestSave() async {
+    final ws = _ws;
+    if (ws == null) return false;
+    if (_saveRun != null) return _saveRun!; // already saving: join it
+    if (!ws.hasUnsavedChanges) {
+      _toast('Nothing to save.');
+      return true;
+    }
+    if (_settings.confirmSave) {
+      final ok = await confirm(
+        context,
+        title: 'Save project?',
+        message: 'Write your changes to "${ws.title}"?  (y/n)',
+        confirmLabel: 'Save',
+        yesNoKeys: true,
+      );
+      if (!ok || !mounted) return false;
+    }
+    return _save();
   }
 
   /// Saves; a second request while one is running joins it.
@@ -334,8 +383,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       _toast('Saved.');
       return true;
     } on OriginalChangedException {
-      if (!mounted) return false;
-      switch (await askOutsideChange(context)) {
+      if (!context.mounted) return false;
+      final choice = await askOutsideChange(context);
+      switch (choice) {
         case OutsideChoice.cancel:
           return false;
         case OutsideChoice.overwrite:
@@ -465,7 +515,13 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       _toast('Add a chapter first.');
       return;
     }
-    final name = await promptName(context, title: 'New scene', okLabel: 'Add', label: 'Scene name');
+    final name = await promptName(
+      context,
+      title: 'New scene',
+      okLabel: 'Add',
+      label: 'Scene name',
+      validate: displayNameProblem,
+    );
     if (name == null) return;
     _guard(() {
       final r = ws.addScene(chapter!, name, at: at);
@@ -516,6 +572,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       title: sel.isChapter ? 'Rename chapter' : 'Rename scene',
       initial: _displayName(sel),
       okLabel: 'Rename',
+      validate: sel.isChapter ? null : displayNameProblem, // scene names are only shown, never file names
     );
     if (name == null) return;
     _guard(() {
@@ -652,7 +709,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
     if (_ws != null) {
       if (_matches(_chord('save'), e)) {
-        unawaited(_save());
+        unawaited(_requestSave());
         return KeyEventResult.handled;
       }
       if (_matches(_chord('screenwriter'), e)) {
@@ -884,7 +941,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                 child: const Text('Open recent'),
               ),
               const Divider(height: 1),
-              _item('Save', open ? () => unawaited(_save()) : null, hint: _hint('save')),
+              _item('Save', open ? () => unawaited(_requestSave()) : null, hint: _hint('save')),
               _item('Reload from disk', open ? () => unawaited(_reload()) : null, hint: 'f9'),
               _item('Close project', open ? () => unawaited(_closeProject()) : null),
               if (!platform.isMobile) ...[
@@ -941,7 +998,35 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   @override
   Widget build(BuildContext context) {
     final ws = _ws;
-    return ws == null ? _buildWelcome(context) : _buildProject(context, ws);
+    final body = ws == null ? _buildWelcome(context) : _buildProject(context, ws);
+    // A progress card over everything while a project is being opened, created or recovered.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        body,
+        if (_busy)
+          Positioned.fill(
+            child: ColoredBox(
+              color: Colors.black54,
+              child: Center(
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 16),
+                        Text(_busyText),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _buildWelcome(BuildContext context) {
@@ -973,8 +1058,19 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               : ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
-                    Text('Welcome', style: theme.textTheme.headlineMedium),
-                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Image.asset(
+                          'assets/icon/app_icon.png',
+                          width: 72,
+                          height: 72,
+                          filterQuality: FilterQuality.medium,
+                        ),
+                        const SizedBox(width: 16),
+                        Text('Welcome', style: theme.textTheme.headlineMedium),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
                     Wrap(
                       spacing: 12,
                       runSpacing: 8,
@@ -1103,7 +1199,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             builder: (_) => IconButton(
               tooltip: 'Save (${_hint('save')})',
               icon: const Icon(Icons.save_outlined),
-              onPressed: (ws.hasUnsavedChanges && _saveRun == null) ? _save : null,
+              onPressed: (ws.hasUnsavedChanges && _saveRun == null) ? _requestSave : null,
             ),
           ),
           PopupMenuButton<String>(

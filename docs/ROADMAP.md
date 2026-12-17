@@ -7,6 +7,9 @@ Ideas, roughly in the order they are likely to be done:
 * **Web version.** The WebDAV store already works over `package:http`, which runs in a browser. Needed:
   an in-memory working copy instead of `dart:io` files, the Nextcloud server must allow the web app's origin
   (CORS), and a plan for credentials in the browser.
+* Chapter names with characters like `?` or `:` are impossible because the name *is* the folder name.
+  A `dir` field for chapters, like the `file` field of scenes, would fix that, but it is a format change that
+  both Wordterm and this app would have to make together.
 * Word wrap off. The setting exists but the editor always wraps, so the switch is hidden.
 * Windows: try it.
 * Mac App Store: App Sandbox plus security-scoped bookmarks (the iOS bridge is the template).

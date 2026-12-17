@@ -42,6 +42,14 @@ String? get unsupportedReason => null;
 Future<String?> pickFolder({String? confirmText}) =>
     isMobile ? SafStore.pickFolder() : getDirectoryPath(confirmButtonText: confirmText);
 
+/// A folder chosen by the user, as text that can be stored and shown: a path on
+/// desktop, a "saf:..." descriptor (with the folder's name) on Android/iOS.
+Future<String?> pickFolderDescriptor({String? confirmText}) async {
+  final picked = await pickFolder(confirmText: confirmText);
+  if (picked == null) return null;
+  return (await storeForPicked(picked)).description;
+}
+
 /// Store for a recent-projects entry (path or "saf:..." text). On Android the
 /// folder's display name is looked up if the entry does not have it yet.
 Future<ProjectStore?> resolveStore(String descriptor) async {
@@ -90,7 +98,10 @@ bool descriptorMissing(String descriptor) =>
 /// Creates the project folder [name] inside [parent] (a path, or on Android the
 /// tree URI of the picked folder) and returns a store for it.
 Future<ProjectStore> createProjectFolder(String parent, String name) async {
-  if (isMobile) return SafStore.createChild(parent, name);
+  if (isMobile) {
+    // [parent] is a "saf:..." descriptor, or the raw handle from the picker.
+    return SafStore.createChild(SafStore.decode(parent) ?? SafStore(parent), name);
+  }
   if (!Directory(parent).existsSync()) {
     throw ProjectException('The folder does not exist: $parent');
   }

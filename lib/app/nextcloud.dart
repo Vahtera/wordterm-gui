@@ -47,10 +47,11 @@ class NextcloudStore extends WebDavStore {
     required this.account,
     required this.path,
     required super.password,
-    required HttpDavTransport super.transport,
+    required HttpDavTransport transport,
   }) : super(
           root: account.filesRoot(path),
           user: account.user,
+          transport: transport,
         );
 
   final DavAccount account;

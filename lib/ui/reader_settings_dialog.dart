@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../app/fonts.dart';
+import '../app/platform.dart' as platform;
 import '../settings/app_settings.dart';
 import '../settings/theme_config.dart';
 import '../settings/wordterm_config.dart';
@@ -33,7 +34,9 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
   late double _lineHeight;
   late TextWidth _textWidth;
   late final TextEditingController _customFont;
-  late bool _wordWrap;
+  late final TextEditingController _author;
+  late String _defaultFolder;
+  late bool _confirmSave;
   late bool _reopenLastProject;
   late String _themeId;
   String? _importError;
@@ -47,7 +50,9 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
     _lineHeight = widget.settings.editorLineHeight;
     _textWidth = widget.settings.textWidth;
     _customFont = TextEditingController(text: widget.settings.editorCustomFont);
-    _wordWrap = widget.settings.wordWrap;
+    _author = TextEditingController(text: widget.settings.authorName);
+    _defaultFolder = widget.settings.defaultProjectFolder;
+    _confirmSave = widget.settings.confirmSave;
     _reopenLastProject = widget.settings.reopenLastProject;
     _themeId = widget.settings.themeId;
   }
@@ -55,6 +60,7 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
   @override
   void dispose() {
     _customFont.dispose();
+    _author.dispose();
     super.dispose();
   }
 
@@ -63,6 +69,22 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
     if (!mounted) return;
     setState(() => _appearance = value);
     widget.onChanged();
+  }
+
+  Future<void> _setAuthor(String value) async {
+    await widget.settings.setAuthorName(value);
+  }
+
+  Future<void> _chooseDefaultFolder() async {
+    final picked = await platform.pickFolderDescriptor(confirmText: 'Use this folder');
+    if (picked == null || !mounted) return;
+    await widget.settings.setDefaultProjectFolder(picked);
+    if (mounted) setState(() => _defaultFolder = picked);
+  }
+
+  Future<void> _clearDefaultFolder() async {
+    await widget.settings.setDefaultProjectFolder('');
+    if (mounted) setState(() => _defaultFolder = '');
   }
 
   Future<void> _setFont(String id) async {
@@ -100,10 +122,10 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
     widget.onChanged();
   }
 
-  Future<void> _setWordWrap(bool value) async {
-    await widget.settings.setWordWrap(value);
+  Future<void> _setConfirmSave(bool value) async {
+    await widget.settings.setConfirmSave(value);
     if (!mounted) return;
-    setState(() => _wordWrap = value);
+    setState(() => _confirmSave = value);
   }
 
   Future<void> _setReopenLastProject(bool value) async {
@@ -211,16 +233,39 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
                   ),
                 ),
               const SizedBox(height: 24),
-              Text(
-                'Wordterm config (read-only)',
-                style: Theme.of(context).textTheme.titleSmall,
+              Text('New projects', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 4),
+              TextField(
+                controller: _author,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                  labelText: 'Author name',
+                  helperText: widget.wordtermConfig.authorName.isEmpty
+                      ? 'Used as the author of new projects'
+                      : 'Empty: use "${widget.wordtermConfig.authorName}" from Wordterm\'s config.toml',
+                  helperMaxLines: 2,
+                ),
+                onChanged: _setAuthor,
               ),
-              const SizedBox(height: 8),
-              _ConfigValue(
-                  label: 'Author', value: widget.wordtermConfig.authorName),
-              _ConfigValue(
-                label: 'Default save path',
-                value: widget.wordtermConfig.defaultSavePath,
+              const SizedBox(height: 12),
+              Text('Default folder', style: Theme.of(context).textTheme.bodyMedium),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _defaultFolder.isNotEmpty
+                          ? platform.labelForDescriptor(_defaultFolder) +
+                              (platform.isMobile ? '' : '   ($_defaultFolder)')
+                          : (widget.wordtermConfig.defaultSavePath.isNotEmpty && platform.isDesktop
+                              ? 'From config.toml: ${widget.wordtermConfig.defaultSavePath}'
+                              : 'Not set (the folder used last time is offered)'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  TextButton(onPressed: _chooseDefaultFolder, child: const Text('Choose…')),
+                  if (_defaultFolder.isNotEmpty)
+                    TextButton(onPressed: _clearDefaultFolder, child: const Text('Clear')),
+                ],
               ),
               const SizedBox(height: 24),
               Text('Font', style: Theme.of(context).textTheme.titleSmall),
@@ -325,9 +370,10 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Word wrap'),
-                value: _wordWrap,
-                onChanged: _setWordWrap,
+                title: const Text('Ask before saving'),
+                subtitle: const Text('Like terminal Wordterm: "Save project? (y/n)"'),
+                value: _confirmSave,
+                onChanged: _setConfirmSave,
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -345,32 +391,6 @@ class _ReaderSettingsDialogState extends State<ReaderSettingsDialog> {
           child: const Text('Done'),
         ),
       ],
-    );
-  }
-}
-
-class _ConfigValue extends StatelessWidget {
-  const _ConfigValue({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: 132, child: Text(label)),
-          Expanded(
-            child: Text(
-              value.isEmpty ? 'Not set' : value,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

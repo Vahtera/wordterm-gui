@@ -83,7 +83,7 @@ import UniformTypeIdentifiers
   private func run(_ method: String, _ args: [String: Any], _ root: URL, _ parts: [String]) throws -> Any? {
     switch method {
     case "list":
-      return try list(root, parts)
+      return try list(root, parts, (args["recursive"] as? Bool) ?? true)
     case "displayName":
       return parts.last ?? root.lastPathComponent
     case "read":
@@ -229,7 +229,7 @@ import UniformTypeIdentifiers
 
   // MARK: - Operations
 
-  private func list(_ root: URL, _ parts: [String]) throws -> [[String: Any]] {
+  private func list(_ root: URL, _ parts: [String], _ recursive: Bool) throws -> [[String: Any]] {
     let base = location(root, parts)
     let fm = FileManager.default
     var out: [[String: Any]] = []
@@ -241,7 +241,7 @@ import UniformTypeIdentifiers
         let rel = prefix.isEmpty ? name : "\(prefix)/\(name)"
         let directory = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
         out.append(["path": rel, "isDir": directory])
-        if directory { try walk(item, rel) }
+        if directory && recursive { try walk(item, rel) }
       }
     }
     // No existence pre-check: let the system report the real error (and

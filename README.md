@@ -17,7 +17,7 @@ Built with Flutter. One code base for Linux, macOS, Windows, Android and iOS/iPa
 | Android 10+ | works (tested on a tablet) |
 | iPadOS / iOS | works; Nextcloud via the built-in WebDAV connection |
 | Linux arm64 | built in CI, not run by the author |
-| Windows | should work, never tested |
+| Windows | not started: no `windows/` project yet ([docs/PLATFORMS.md](docs/PLATFORMS.md#windows)) |
 | Web | not started (see [docs/ROADMAP.md](docs/ROADMAP.md)) |
 
 ## Features
@@ -33,8 +33,9 @@ Built with Flutter. One code base for Linux, macOS, Windows, Android and iOS/iPa
   device), you are asked before anything is overwritten.
 - **Crash recovery.** If the app dies with unsaved changes, the next start offers to restore them.
 - **Nextcloud over WebDAV** on every platform, using an app password kept in the system keychain.
-- Uses Wordterm's own `config.toml` for author name, default folder, theme and key bindings; key bindings
-  can also be changed inside the app.
+- Uses Wordterm's own `config.toml` (where there is one) for author name, default folder, theme and key
+  bindings. Author name, the default folder for new projects and the key bindings can also be set inside the
+  app, which is how it works on phones and tablets.
 - Touch friendly: the navigator becomes a drawer on narrow screens, large rows, toolbar buttons for every
   structural action.
 
@@ -67,6 +68,11 @@ chapters hold scenes; version 2: chapters may hold chapters). A project is only 
 once you actually nest a chapter, so older Wordterm builds keep working.
 
 Details on Nextcloud: [docs/NEXTCLOUD.md](docs/NEXTCLOUD.md).
+
+**Names.** A *scene's* name is only displayed, so it may contain any printable characters (`What?`,
+`"Quotes"`, ...); the scene's file name is derived from it by dropping the characters file systems do not
+allow, and is stored in the `file` field. A *chapter's* name is also its folder name, so it must be a valid
+folder name on Linux, Windows and macOS (no `/ \ : * ? " < > |`, no trailing dot or space).
 
 ## Keys
 

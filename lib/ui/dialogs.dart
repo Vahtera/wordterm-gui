@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/names.dart';
 
@@ -10,10 +11,17 @@ Future<String?> promptName(
   String initial = '',
   String okLabel = 'OK',
   String label = 'Name',
+  String? Function(String)? validate,
 }) =>
     showDialog<String>(
       context: context,
-      builder: (_) => _PromptDialog(title: title, initial: initial, okLabel: okLabel, label: label),
+      builder: (_) => _PromptDialog(
+        title: title,
+        initial: initial,
+        okLabel: okLabel,
+        label: label,
+        validate: validate ?? nameProblem,
+      ),
     );
 
 class _PromptDialog extends StatefulWidget {
@@ -22,8 +30,10 @@ class _PromptDialog extends StatefulWidget {
     required this.initial,
     required this.okLabel,
     required this.label,
+    required this.validate,
   });
   final String title, initial, okLabel, label;
+  final String? Function(String) validate;
 
   @override
   State<_PromptDialog> createState() => _PromptDialogState();
@@ -47,7 +57,7 @@ class _PromptDialogState extends State<_PromptDialog> {
 
   void _submit() {
     final v = _c.text.trim();
-    final problem = nameProblem(v);
+    final problem = widget.validate(v);
     if (problem != null) {
       setState(() => _error = problem);
       return;
@@ -84,17 +94,45 @@ Future<bool> confirm(
   required String title,
   required String message,
   String confirmLabel = 'OK',
+  bool yesNoKeys = false,
 }) async {
   final r = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(confirmLabel)),
-      ],
-    ),
+    builder: (ctx) {
+      Widget dialog = AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          // Enter confirms: the confirm button has the focus from the start.
+          FilledButton(
+            autofocus: yesNoKeys,
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      );
+      if (yesNoKeys) {
+        // Like terminal Wordterm: y = yes, n = no.
+        dialog = Focus(
+          onKeyEvent: (node, e) {
+            if (e is! KeyDownEvent) return KeyEventResult.ignored;
+            final c = e.character?.toLowerCase();
+            if (c == 'y') {
+              Navigator.of(ctx).pop(true);
+              return KeyEventResult.handled;
+            }
+            if (c == 'n') {
+              Navigator.of(ctx).pop(false);
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: dialog,
+        );
+      }
+      return dialog;
+    },
   );
   return r ?? false;
 }

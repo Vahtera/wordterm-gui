@@ -63,6 +63,10 @@ void main() {
     Directory(copy).deleteSync(recursive: true);
   }
 
+  final names = tryLoad('display_names');
+  check(names != null && names.meta.kidsOf('Magewar')!.length == 5,
+      'scene names with ? and quotes, and a file ending in dots, load');
+
   final v2 = tryLoad('higher_format_version');
   check(v2 != null && v2.meta.version == 2, 'format 2 (flat chapters) loads');
 

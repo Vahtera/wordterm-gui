@@ -87,7 +87,11 @@ class Session {
   /// Reads the original. Files whose fingerprint equals the one in [reuse] are
   /// not downloaded again (WebDAV stores report ETags); everything else is read,
   /// a few at a time so slow network stores stay reasonably quick.
-  static Future<_Tree> _readStore(ProjectStore s, {_Tree? reuse}) async {
+  static Future<_Tree> _readStore(
+    ProjectStore s, {
+    _Tree? reuse,
+    void Function(int done, int total)? onProgress,
+  }) async {
     final out = <String, _Entry>{};
     final toRead = <StoreEntry>[];
     for (final e in await s.list()) {
@@ -103,13 +107,15 @@ class Session {
         toRead.add(e);
       }
     }
-    const parallel = 6;
+    const parallel = 8;
+    onProgress?.call(0, toRead.length);
     for (var i = 0; i < toRead.length; i += parallel) {
       final chunk = toRead.skip(i).take(parallel).toList();
       final data = await Future.wait(chunk.map((e) => s.read(e.path)));
       for (var j = 0; j < chunk.length; j++) {
         out[chunk[j].path] = _Entry(data[j], chunk[j].fingerprint);
       }
+      onProgress?.call(i + chunk.length, toRead.length);
     }
     return out;
   }
@@ -130,10 +136,14 @@ class Session {
   }
 
   /// Copies the project in [store] into a fresh working copy under [tempBase].
-  static Future<Session> open(ProjectStore store, {required String tempBase}) async {
+  static Future<Session> open(
+    ProjectStore store, {
+    required String tempBase,
+    void Function(int done, int total)? onProgress,
+  }) async {
     final d = _newSessionDir(tempBase);
     try {
-      final tree = await _readStore(store);
+      final tree = await _readStore(store, onProgress: onProgress);
       final s = Session._(store, d.path, tree);
       _materialize(tree, s.root);
       s.persist();

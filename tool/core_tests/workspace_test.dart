@@ -1,11 +1,12 @@
-// dart run tool/core_tests/workspace_test.dart <path to Examples folder>
+// ignore_for_file: avoid_relative_lib_imports
+// dart run tool/core_tests/workspace_test.dart [path to Examples folder]
 import 'dart:io';
 
-import 'package:wordterm_gui/core/errors.dart';
-import 'package:wordterm_gui/core/model.dart';
-import 'package:wordterm_gui/core/project.dart';
-import 'package:wordterm_gui/core/store.dart';
-import 'package:wordterm_gui/core/workspace.dart';
+import '../../lib/core/errors.dart';
+import '../../lib/core/model.dart';
+import '../../lib/core/project.dart';
+import '../../lib/core/store.dart';
+import '../../lib/core/workspace.dart';
 
 int _fail = 0, _pass = 0;
 void check(bool ok, String what) {
@@ -30,13 +31,20 @@ void copyDir(String from, String to) {
 }
 
 Future<void> main(List<String> args) async {
-  final examples = args.isNotEmpty ? args[0] : 'Examples';
+  final examples = args.isNotEmpty ? args[0] : 'test/fixtures/Examples';
   final tmp = Directory.systemTemp.createTempSync('wt-ws-test-').path;
   final orig = '$tmp/Example';
   copyDir('$examples/Example', orig);
   final base = '$tmp/sessions';
 
-  final ws = await Workspace.open(DirStore(orig), tempBase: base);
+  final progress = <int>[];
+  var progressTotal = 0;
+  final ws = await Workspace.open(DirStore(orig), tempBase: base, onProgress: (done, total) {
+    progress.add(done);
+    progressTotal = total;
+  });
+  check(progress.isNotEmpty && progress.first == 0 && progress.last == progressTotal && progressTotal > 0,
+      'open reports progress up to the total (${progress.length} calls, total $progressTotal)');
   check(ws.current == const SceneRef('Chapter1', 'Test'), 'opens last scene');
   check(!ws.hasUnsavedChanges, 'clean on open');
 

@@ -222,9 +222,9 @@ class Meta {
         continue;
       }
       if (root) throw ProjectException('scene "${n.name}" must be inside a chapter');
-      final a = nameProblem(n.name);
+      final a = displayNameProblem(n.name);
       if (a != null) throw ProjectException('scene in "$path": $a');
-      final b = nameProblem(n.file);
+      final b = sceneFileProblem(n.file);
       if (b != null) throw ProjectException('scene file in "$path": $b');
       if (!files.add(n.file.toLowerCase())) {
         throw ProjectException('duplicate scene file "${n.file}" in chapter "$path"');

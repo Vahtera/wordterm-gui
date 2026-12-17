@@ -1,7 +1,7 @@
 name: wordterm_gui
 description: A graphical editor for Wordterm projects.
 publish_to: 'none'
-version: 0.1.0
+version: 0.2.0+1
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -12,12 +12,10 @@ dependencies:
     sdk: flutter
   flutter_secure_storage: ^10.3.0
   http: ^1.2.2
-  path: ^1.9.1
   path_provider: ^2.1.5
   shared_preferences: ^2.5.6
   toml: ^0.18.0
 
-  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -25,6 +23,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon/app_icon.png
   fonts:
     - family: Literata
       fonts:

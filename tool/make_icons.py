@@ -9,6 +9,7 @@ Needs Pillow (pip install pillow). Writes:
   ios/Runner/Assets.xcassets/AppIcon.appiconset   every size listed in its Contents.json (opaque, full artwork)
   macos/Runner/Assets.xcassets/AppIcon.appiconset
   linux/packaging/icons/<size>.png             for the desktop entry
+  windows/runner/resources/app_icon.ico        only if a windows/ project exists
 The master may have a black (or transparent) background outside its rounded corners.
 """
 import json
@@ -145,5 +146,11 @@ with open(path(mac, "Contents.json")) as fh:
     for e in json.load(fh)["images"]:
         px = round(float(e["size"].split("x")[0]) * int(e["scale"].rstrip("x")))
         save(on_canvas(art, px, 824 / 1024), f"{mac}/{e['filename']}")
+
+# ---- Windows (only if the project has a windows/ folder: flutter create --platforms=windows .) ----
+if os.path.isdir(path("windows/runner/resources")):
+    art.save(path("windows/runner/resources/app_icon.ico"),
+             sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    print("windows icon written")
 
 print("done")

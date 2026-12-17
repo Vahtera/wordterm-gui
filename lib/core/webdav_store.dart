@@ -182,7 +182,7 @@ class WebDavStore implements ProjectStore {
     // Level by level; the folders of one level are listed a few at a time.
     final out = <StoreEntry>[];
     var level = <List<String>>[const []];
-    const parallel = 4;
+    const parallel = 6;
     while (level.isNotEmpty) {
       final next = <List<String>>[];
       for (var i = 0; i < level.length; i += parallel) {

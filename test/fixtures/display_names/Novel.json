@@ -1,0 +1,24 @@
+{
+  "format_version": 2,
+  "name": "Novel",
+  "author": "A",
+  "author_info": "",
+  "chapters": [
+    {
+      "name": "Magewar",
+      "children": [
+        "Intro",
+        {
+          "name": "Magic Doesn't \"Sizzle!\"",
+          "file": "Magic Doesn't Sizzle!"
+        },
+        {
+          "name": "You are a - what?",
+          "file": "You are a - what"
+        },
+        "I probably shouldn't have...",
+        "Fond Farewell"
+      ]
+    }
+  ]
+}

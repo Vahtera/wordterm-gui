@@ -27,6 +27,9 @@ class AppSettings {
   static const _reopenLastProjectKey = 'reopenLastProject';
   static const _keyOverridesKey = 'keyOverrides';
   static const _confirmSaveKey = 'confirmSave';
+  static const _authorNameKey = 'authorName';
+  static const _defaultProjectFolderKey = 'defaultProjectFolder';
+  static const _lastProjectParentKey = 'lastProjectParent';
   static const _davServerKey = 'davServer';
   static const _davUserKey = 'davUser';
   static const _davLastFolderKey = 'davLastFolder';
@@ -109,6 +112,24 @@ class AppSettings {
 
   Future<void> setTextWidth(TextWidth value) =>
       _preferences.setString(_textWidthKey, value.name);
+
+  /// Author of new projects, set in this app (empty: use Wordterm's config.toml, if any).
+  String get authorName => _preferences.getString(_authorNameKey) ?? '';
+
+  Future<void> setAuthorName(String value) => _preferences.setString(_authorNameKey, value.trim());
+
+  /// Where new projects are created by default: a folder path, or on Android/iOS a
+  /// remembered folder ("saf:..."). Empty: Wordterm's config.toml, else the last used folder.
+  String get defaultProjectFolder => _preferences.getString(_defaultProjectFolderKey) ?? '';
+
+  Future<void> setDefaultProjectFolder(String value) =>
+      _preferences.setString(_defaultProjectFolderKey, value);
+
+  /// The folder the last new project was created in.
+  String get lastProjectParent => _preferences.getString(_lastProjectParentKey) ?? '';
+
+  Future<void> setLastProjectParent(String value) =>
+      _preferences.setString(_lastProjectParentKey, value);
 
   /// Ask "Save project?" before saving, like terminal Wordterm.
   bool get confirmSave => _preferences.getBool(_confirmSaveKey) ?? true;

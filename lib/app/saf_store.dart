@@ -89,16 +89,16 @@ class SafStore implements ProjectStore {
     }
   }
 
-  /// Creates the folder [name] inside the picked folder [parentTreeUri] and
-  /// returns a store for it. Refuses if it already exists.
-  static Future<SafStore> createChild(String parentTreeUri, String name) async {
-    final parent = SafStore(parentTreeUri);
-    final existing = await parent.list();
+  /// Creates the folder [name] inside [parent] and returns a store for it.
+  /// Refuses if it already exists.
+  static Future<SafStore> createChild(SafStore parent, String name) async {
+    final existing = await parent.list(recursive: false);
     if (existing.any((e) => e.path == name)) {
       throw ProjectException('"$name" already exists there; not overwriting.');
     }
     await parent.mkdir(name);
-    return SafStore(parentTreeUri, base: name, name: name);
+    final base = parent.base.isEmpty ? name : '${parent.base}/$name';
+    return SafStore(parent.treeUri, base: base, name: name);
   }
 
   // ------------------------------------------------------------ ProjectStore
@@ -114,9 +114,10 @@ class SafStore implements ProjectStore {
     }
   }
 
+  /// Everything below the folder; with [recursive] false only its direct children.
   @override
-  Future<List<StoreEntry>> list() async {
-    final raw = await _call<List<Object?>>('list', {'path': base}) ?? const [];
+  Future<List<StoreEntry>> list({bool recursive = true}) async {
+    final raw = await _call<List<Object?>>('list', {'path': base, 'recursive': recursive}) ?? const [];
     return [
       for (final e in raw)
         if (e is Map)

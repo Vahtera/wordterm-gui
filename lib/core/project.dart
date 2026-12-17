@@ -203,7 +203,8 @@ class Project {
   /// Display names stay unique per chapter when adding or renaming (only
   /// moves may create look-alikes).
   void _sceneNameFree(List<Node> kids, String name, int except) {
-    validateName(name);
+    final problem = displayNameProblem(name);
+    if (problem != null) throw ProjectException(problem);
     for (var i = 0; i < kids.length; i++) {
       final k = kids[i];
       if (!k.isChapter && i != except && eqFold(k.name, name)) {
@@ -274,7 +275,7 @@ class Project {
       throw const ProjectException('a scene must be added inside a chapter');
     }
     _sceneNameFree(kids, name, -1);
-    final ref = SceneRef(chapter, _freeFile(chapter, kids, name, -1));
+    final ref = SceneRef(chapter, _freeFile(chapter, kids, fileStemFor(name), -1));
     final path = sceneFile(root, ref);
     writeFileAtomic(path, const []);
     final restore = _snapshot();
@@ -336,7 +337,7 @@ class Project {
     if (si < 0) throw ProjectException('no scene "${old.scene}" in "${old.chapter}"');
     if (kids[si].name == name) return old;
     _sceneNameFree(kids, name, si);
-    final nw = SceneRef(old.chapter, _freeFile(old.chapter, kids, name, si));
+    final nw = SceneRef(old.chapter, _freeFile(old.chapter, kids, fileStemFor(name), si));
     if (nw != old) File(sceneFile(root, old)).renameSync(sceneFile(root, nw));
     final restore = _snapshot();
     kids[si] = Node.scene(name, nw.scene);
@@ -450,7 +451,7 @@ class Project {
     } else {
       // A name clash in the target chapter is allowed: the file gets a suffix
       // (Intro_2.txt) while the scene keeps its name in the metadata.
-      node.file = _freeFile(dstParent, dstKids, node.name, -1);
+      node.file = _freeFile(dstParent, dstKids, fileStemFor(node.name), -1);
       newRef = SceneRef(dstParent, node.file);
       final from = sceneFile(root, ref), to = sceneFile(root, newRef);
       File(from).renameSync(to);

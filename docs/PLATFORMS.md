@@ -46,7 +46,18 @@ Debug runs print lots of `TUIPredictionViewCell` layout warnings from the system
 absent in `--release`.
 
 ## Windows
-Should work (`flutter run -d windows`), but has never been run.
+The repository has no `windows/` project yet. On a Windows machine with Flutter and Visual Studio
+("Desktop development with C++"):
+
+```sh
+flutter create --platforms=windows .
+python3 tool/make_icons.py        # writes windows/runner/resources/app_icon.ico (needs Pillow)
+flutter run -d windows
+```
+
+Nothing in the app is Windows-specific: project paths use the platform separator, names are validated for
+Windows rules, and the Nextcloud password goes into Credential Manager. It has never been run there, so expect
+to fix small things.
 
 ## Changing the app id
 `com.example.wordterm_gui` is a placeholder: `android/app/build.gradle` (`applicationId`, `namespace`),

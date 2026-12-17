@@ -45,7 +45,7 @@ class MainActivity : FlutterActivity() {
                 io.execute {
                     try {
                         val value: Any? = when (call.method) {
-                            "list" -> list(tree(call), path(call))
+                            "list" -> list(tree(call), path(call), call.argument<Boolean>("recursive") ?: true)
                             "displayName" -> displayName(tree(call), path(call))
                             "read" -> read(tree(call), path(call))
                             "write" -> {
@@ -183,13 +183,13 @@ class MainActivity : FlutterActivity() {
     // ------------------------------------------------------------ operations
 
     /** Every file and folder below [path] (relative paths), folders flagged. */
-    private fun list(tree: Uri, path: String): List<Map<String, Any>> {
+    private fun list(tree: Uri, path: String, recursive: Boolean): List<Map<String, Any>> {
         val out = mutableListOf<Map<String, Any>>()
         fun walk(parentId: String, prefix: String) {
             for (c in queryChildren(tree, parentId)) {
                 val p = if (prefix.isEmpty()) c.name else "$prefix/${c.name}"
                 out.add(mapOf("path" to p, "isDir" to c.isDir))
-                if (c.isDir) walk(c.id, p)
+                if (c.isDir && recursive) walk(c.id, p)
             }
         }
         walk(findDirId(tree, segs(path)), "")
