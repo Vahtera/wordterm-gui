@@ -112,38 +112,8 @@ jobs:
           name: wordterm-gui-android
           path: wordterm-gui-android.apk
 
-  apple:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-      - run: flutter config --enable-macos-desktop
-      - run: flutter pub get
-      - name: Build unsigned macOS app
-        run: flutter build macos --release --no-codesign
-      - name: Package macOS app
-        run: |
-          APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -n 1)
-          ditto -c -k --keepParent "$APP_PATH" wordterm-gui-macos-unsigned.zip
-      - name: Build unsigned iOS/iPadOS app
-        run: flutter build ios --release --no-codesign
-      - name: Package unsigned iOS/iPadOS IPA
-        run: |
-          mkdir -p Payload
-          APP_PATH=$(find build/ios/iphoneos -maxdepth 1 -name "*.app" | head -n 1)
-          cp -r "$APP_PATH" Payload/
-          zip -r wordterm-gui-ios-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v5
-        with:
-          name: wordterm-gui-apple
-          path: |
-            wordterm-gui-macos-unsigned.zip
-            wordterm-gui-ios-unsigned.ipa
-
   release:
-    needs: [linux-x64, linux-arm64, android, apple]
+    needs: [linux-x64, linux-arm64, android]
     if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.linux-x64.result == 'success' || needs.linux-arm64.result == 'success' || needs.android.result == 'success' || needs.apple.result == 'success')
     runs-on: ubuntu-24.04
     permissions:
