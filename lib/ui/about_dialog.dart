@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../app/version.dart';
+
 class AboutDialog extends StatelessWidget {
-  const AboutDialog({this.version = '0.2.0', super.key});
+  const AboutDialog({this.version = appVersion, this.build = appBuildNumber, super.key});
 
   final String version;
+  final int build;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +22,7 @@ class AboutDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Version: $version'),
+          Text('Version: $version  (build $build)'),
           const SizedBox(height: 8),
           const Text('A writing app for novels and stories, compatible with the Wordterm terminal app.'),
           const SizedBox(height: 16),

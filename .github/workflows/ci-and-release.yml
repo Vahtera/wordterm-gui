@@ -11,6 +11,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - name: Version from the tag (vX.Y.Z)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: DRY_RUN=1 VERSION="${GITHUB_REF_NAME#v}" ./build.sh linux
       - name: Install Linux desktop & packaging dependencies
         env:
           GH_TOKEN: ${{ github.token }}
@@ -27,6 +30,7 @@ jobs:
           channel: stable
       - run: flutter config --enable-linux-desktop
       - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - name: Core logic tests (plain Dart)
         run: tool/run_core_tests.sh
@@ -53,6 +57,9 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
+      - name: Version from the tag (vX.Y.Z)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: DRY_RUN=1 VERSION="${GITHUB_REF_NAME#v}" ./build.sh linux
       - name: Install Linux desktop & packaging dependencies
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,6 +103,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - name: Version from the tag (vX.Y.Z)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: DRY_RUN=1 VERSION="${GITHUB_REF_NAME#v}" ./build.sh linux
       - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
@@ -114,7 +124,7 @@ jobs:
 
   release:
     needs: [linux-x64, linux-arm64, android]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.linux-x64.result == 'success' || needs.linux-arm64.result == 'success' || needs.android.result == 'success' || needs.apple.result == 'success')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.linux-x64.result == 'success' || needs.linux-arm64.result == 'success' || needs.android.result == 'success')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

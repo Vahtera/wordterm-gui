@@ -41,17 +41,19 @@ class Project {
     }
   }
 
-  static void _verify(String root, List<Node> kids, String path, List<String> missing) {
+  /// [folder] is the folder path of the chapter holding [kids] (the chapters' folders
+  /// can differ from their names).
+  static void _verify(String root, List<Node> kids, String folder, List<String> missing) {
     for (final n in kids) {
       if (n.isChapter) {
-        final p = joinPath(path, n.name);
-        if (!Directory(nativePath(root, p)).existsSync()) {
-          missing.add('chapter folder missing: $p');
+        final f = joinPath(folder, n.folder);
+        if (!Directory(nativePath(root, f)).existsSync()) {
+          missing.add('chapter folder missing: $f');
           continue;
         }
-        _verify(root, n.kids, p, missing);
-      } else if (!File(sceneFile(root, SceneRef(path, n.file))).existsSync()) {
-        missing.add('scene file missing: $path/${n.file}.txt');
+        _verify(root, n.kids, f, missing);
+      } else if (!File(_sceneAt(root, folder, n.file)).existsSync()) {
+        missing.add('scene file missing: $folder/${n.file}.txt');
       }
     }
   }
@@ -119,11 +121,25 @@ class Project {
 
   static String chapterDir(String root, String path) => nativePath(root, path);
 
-  static String sceneFile(String root, SceneRef r) =>
-      '${nativePath(root, r.chapter)}${Platform.pathSeparator}${r.scene}.txt';
+  /// The file of a scene in the chapter *folder* [folder] (path below [root]).
+  static String _sceneAt(String root, String folder, String file) =>
+      '${nativePath(root, folder)}${Platform.pathSeparator}$file.txt';
+
+  /// For projects whose chapter folders equal the chapter names (tests, simple
+  /// cases): the file of [r], taking `r.chapter` as the folder path. Use
+  /// [sceneFilePath] on a loaded project.
+  static String sceneFile(String root, SceneRef r) => _sceneAt(root, r.chapter, r.scene);
+
+  /// The folder of the chapter at [chapterPath] (names, "/"-separated).
+  String _dir(String chapterPath) => meta.dirPath(chapterPath) ?? chapterPath;
+
+  String chapterFolder(String chapterPath) => nativePath(root, _dir(chapterPath));
+
+  /// The file of scene [r] in this project.
+  String sceneFilePath(SceneRef r) => _sceneAt(root, _dir(r.chapter), r.scene);
 
   String readScene(SceneRef r) {
-    final bytes = File(sceneFile(root, r)).readAsBytesSync();
+    final bytes = File(sceneFilePath(r)).readAsBytesSync();
     try {
       return utf8.decode(bytes);
     } on FormatException {
@@ -132,7 +148,7 @@ class Project {
   }
 
   void writeScene(SceneRef r, String text) =>
-      writeFileAtomic(sceneFile(root, r), utf8.encode(text));
+      writeFileAtomic(sceneFilePath(r), utf8.encode(text));
 
   /// Remembers the scene to reopen next time.
   void setLastOpened(SceneRef r) {
@@ -191,7 +207,8 @@ class Project {
   }
 
   void _chapterNameFree(List<Node> kids, String name, int except) {
-    validateName(name);
+    final problem = chapterNameProblem(name);
+    if (problem != null) throw ProjectException(problem);
     for (var i = 0; i < kids.length; i++) {
       final k = kids[i];
       if (k.isChapter && i != except && eqFold(k.name, name)) {
@@ -213,6 +230,25 @@ class Project {
     }
   }
 
+  /// A folder name for [base] that no sibling chapter in [kids] uses (and that does
+  /// not exist in [parentFolder] on disk), adding _2, _3, ... on a clash. [self] is the
+  /// index of the chapter being renamed or moved (or -1).
+  String _freeDir(List<Node> kids, String parentFolder, String base, int self) {
+    for (var n = 1;; n++) {
+      final cand = n == 1 ? base : '${base}_$n';
+      var taken = false;
+      for (var i = 0; i < kids.length; i++) {
+        if (kids[i].isChapter && i != self && eqFold(kids[i].folder, cand)) taken = true;
+      }
+      if (!taken &&
+          pathExists(nativePath(root, joinPath(parentFolder, cand))) &&
+          !(self >= 0 && eqFold(kids[self].folder, cand))) {
+        taken = true;
+      }
+      if (!taken) return cand;
+    }
+  }
+
   /// A file stem for [base] unused in [chapter], adding _2, _3, ... on a clash.
   /// [self] is the index of the scene being renamed (or -1).
   String _freeFile(String chapter, List<Node> kids, String base, int self) {
@@ -223,7 +259,7 @@ class Project {
         if (!kids[i].isChapter && i != self && eqFold(kids[i].file, cand)) taken = true;
       }
       if (!taken &&
-          pathExists(sceneFile(root, SceneRef(chapter, cand))) &&
+          pathExists(_sceneAt(root, _dir(chapter), cand)) &&
           !(self >= 0 && eqFold(kids[self].file, cand))) {
         taken = true;
       }
@@ -253,9 +289,12 @@ class Project {
     }
     _chapterNameFree(kids, name, -1);
     final path = joinPath(parent, name);
-    final dir = Directory(chapterDir(root, path))..createSync();
+    final parentFolder = _dir(parent);
+    final folder = _freeDir(kids, parentFolder, folderNameFor(name), -1);
+    final dir = Directory(nativePath(root, joinPath(parentFolder, folder)))..createSync();
     final restore = _snapshot();
-    kids.insert(at < 0 || at > kids.length ? kids.length : at, Node.chapter(name));
+    kids.insert(at < 0 || at > kids.length ? kids.length : at,
+        Node.chapter(name)..dir = folder == name ? '' : folder);
     try {
       writeMeta();
     } catch (_) {
@@ -276,7 +315,7 @@ class Project {
     }
     _sceneNameFree(kids, name, -1);
     final ref = SceneRef(chapter, _freeFile(chapter, kids, fileStemFor(name), -1));
-    final path = sceneFile(root, ref);
+    final path = sceneFilePath(ref);
     writeFileAtomic(path, const []);
     final restore = _snapshot();
     kids.insert(at < 0 || at > kids.length ? kids.length : at, Node.scene(name, ref.scene));
@@ -305,13 +344,21 @@ class Project {
     if (old == name) return ref;
     _chapterNameFree(kids, name, i);
     final nw = SceneRef(joinPath(parent, name));
-    final from = chapterDir(root, ref.chapter), to = chapterDir(root, nw.chapter);
-    if (!eqFold(old, name) && pathExists(to)) {
-      throw ProjectException('$to already exists');
+    final parentFolder = _dir(parent);
+    final oldFolder = kids[i].folder;
+    final newFolder = _freeDir(kids, parentFolder, folderNameFor(name), i);
+    final from = nativePath(root, joinPath(parentFolder, oldFolder));
+    final to = nativePath(root, joinPath(parentFolder, newFolder));
+    final renameFolder = newFolder != oldFolder;
+    if (renameFolder) {
+      if (!eqFold(oldFolder, newFolder) && pathExists(to)) {
+        throw ProjectException('$to already exists');
+      }
+      Directory(from).renameSync(to);
     }
-    Directory(from).renameSync(to);
     final restore = _snapshot();
     kids[i].name = name;
+    kids[i].dir = newFolder == name ? '' : newFolder;
     final l = meta.lastOpened;
     if (l != null) {
       meta.lastOpened = SceneRef(rebase(l.chapter, ref.chapter, nw.chapter), l.scene);
@@ -320,9 +367,11 @@ class Project {
       writeMeta();
     } catch (_) {
       restore();
-      try {
-        Directory(to).renameSync(from);
-      } catch (_) {}
+      if (renameFolder) {
+        try {
+          Directory(to).renameSync(from);
+        } catch (_) {}
+      }
       rethrow;
     }
     return nw;
@@ -338,7 +387,7 @@ class Project {
     if (kids[si].name == name) return old;
     _sceneNameFree(kids, name, si);
     final nw = SceneRef(old.chapter, _freeFile(old.chapter, kids, fileStemFor(name), si));
-    if (nw != old) File(sceneFile(root, old)).renameSync(sceneFile(root, nw));
+    if (nw != old) File(sceneFilePath(old)).renameSync(sceneFilePath(nw));
     final restore = _snapshot();
     kids[si] = Node.scene(name, nw.scene);
     if (meta.lastOpened == old) meta.lastOpened = nw;
@@ -348,7 +397,7 @@ class Project {
       restore();
       if (nw != old) {
         try {
-          File(sceneFile(root, nw)).renameSync(sceneFile(root, old));
+          File(sceneFilePath(nw)).renameSync(sceneFilePath(old));
         } catch (_) {}
       }
       rethrow;
@@ -364,7 +413,7 @@ class Project {
     if (kids == null) throw ProjectException('no chapter "${ref.chapter}"');
     final si = indexScene(kids, ref.scene);
     if (si < 0) throw ProjectException('no scene "${ref.scene}" in "${ref.chapter}"');
-    final path = sceneFile(root, ref);
+    final path = sceneFilePath(ref);
     final data = File(path).readAsBytesSync();
     File(path).deleteSync();
     final restore = _snapshot();
@@ -389,7 +438,7 @@ class Project {
       throw ProjectException(
           'chapter "${baseName(ref.chapter)}" is not empty: delete its contents first');
     }
-    final dir = chapterDir(root, ref.chapter);
+    final dir = chapterFolder(ref.chapter);
     Directory(dir).deleteSync(); // fails if the folder holds anything
     final restore = _snapshot();
     kids.removeAt(i);
@@ -444,7 +493,11 @@ class Project {
       }
       _chapterNameFree(dstKids, node.name, -1);
       newRef = SceneRef(joinPath(dstParent, node.name));
-      final from = chapterDir(root, ref.chapter), to = chapterDir(root, newRef.chapter);
+      final dstFolder = _dir(dstParent);
+      final newFolder = _freeDir(dstKids, dstFolder, node.folder, -1);
+      node.dir = newFolder == node.name ? '' : newFolder;
+      final from = chapterFolder(ref.chapter);
+      final to = nativePath(root, joinPath(dstFolder, newFolder));
       if (pathExists(to)) throw ProjectException('$to already exists');
       Directory(from).renameSync(to);
       undoFs = () => Directory(to).renameSync(from);
@@ -453,7 +506,8 @@ class Project {
       // (Intro_2.txt) while the scene keeps its name in the metadata.
       node.file = _freeFile(dstParent, dstKids, fileStemFor(node.name), -1);
       newRef = SceneRef(dstParent, node.file);
-      final from = sceneFile(root, ref), to = sceneFile(root, newRef);
+      final from = sceneFilePath(ref);
+      final to = _sceneAt(root, _dir(dstParent), newRef.scene);
       File(from).renameSync(to);
       undoFs = () => File(to).renameSync(from);
     }

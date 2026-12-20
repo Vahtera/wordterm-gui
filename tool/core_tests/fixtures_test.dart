@@ -67,6 +67,10 @@ void main() {
   check(names != null && names.meta.kidsOf('Magewar')!.length == 5,
       'scene names with ? and quotes, and a file ending in dots, load');
 
+  final dirs = tryLoad('chapter_dirs');
+  check(dirs != null && dirs.meta.version == 3 && dirs.meta.chapters.first.folder == 'Why Because reasons',
+      'format 3 chapter with its own folder loads');
+
   final v2 = tryLoad('higher_format_version');
   check(v2 != null && v2.meta.version == 2, 'format 2 (flat chapters) loads');
 

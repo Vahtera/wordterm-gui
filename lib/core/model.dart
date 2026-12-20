@@ -1,10 +1,14 @@
 import 'errors.dart';
 import 'names.dart';
 
-/// Newest project format understood. Version 1: chapters contain scenes only.
-/// Version 2: chapters may contain chapters. Projects are written as version 1
-/// until they actually use nesting, so older Wordterm builds can still open them.
-const int formatVersion = 2;
+/// Newest project format understood.
+///   1: chapters contain scenes only.
+///   2: chapters may contain chapters.
+///   3: a chapter may have a `dir` (its folder name) different from its name, so the
+///      name can contain characters a folder name cannot (like `?`).
+/// A project is written in the lowest version that can hold it, so older Wordterm
+/// builds keep opening projects that do not use the newer features.
+const int formatVersion = 3;
 
 /// How many chapter levels may be nested (Windows paths get long).
 const int maxDepth = 5;
@@ -39,26 +43,36 @@ class Node {
   Node.scene(this.name, [String? file])
       : isChapter = false,
         file = file ?? name,
+        dir = '',
         kids = [];
   Node.chapter(this.name, [List<Node>? kids])
       : isChapter = true,
         file = '',
+        dir = '',
         kids = kids ?? [];
 
   final bool isChapter;
   String name;
   String file; // scenes only
+  String dir; // chapters only: the folder name when it differs from [name], else ''
   List<Node> kids; // chapters only: scenes and sub-chapters, in order
 
+  /// The folder a chapter lives in (inside its parent's folder).
+  String get folder => dir.isEmpty ? name : dir;
+
   Node clone() => isChapter
-      ? Node.chapter(name, [for (final k in kids) k.clone()])
+      ? (Node.chapter(name, [for (final k in kids) k.clone()])..dir = dir)
       : Node.scene(name, file);
 
   /// Scene: a plain string (name == file) or {"name","file"}.
   /// Chapter: {"name","children":[...]} (version 2 layout).
   Object toJson() {
     if (isChapter) {
-      return {'name': name, 'children': [for (final k in kids) k.toJson()]};
+      return {
+        'name': name,
+        if (dir.isNotEmpty && dir != name) 'dir': dir,
+        'children': [for (final k in kids) k.toJson()],
+      };
     }
     return (file.isEmpty || file == name) ? name : {'name': name, 'file': file};
   }
@@ -77,7 +91,8 @@ class Node {
       for (final key in const ['children', 'scenes']) // v2, then v1
         if (j[key] is List) ...[for (final k in j[key] as List) Node.fromJson(k)],
     ];
-    return Node.chapter(name, kids);
+    final dir = j['dir'] is String ? j['dir'] as String : '';
+    return Node.chapter(name, kids)..dir = dir == name ? '' : dir;
   }
 }
 
@@ -121,6 +136,9 @@ int height(Node n) {
 
 bool _hasNesting(List<Node> chapters) =>
     chapters.any((c) => c.kids.any((k) => k.isChapter));
+
+bool _hasDirs(List<Node> nodes) =>
+    nodes.any((n) => n.isChapter && (n.dir.isNotEmpty && n.dir != n.name || _hasDirs(n.kids)));
 
 /// The project metadata (the .json file). [chapters] are the top-level
 /// chapters; scenes can only live inside chapters. Unknown top-level keys
@@ -180,9 +198,10 @@ class Meta {
   /// Writes the version 1 layout while nothing is nested, version 2 otherwise
   /// (same rule as Wordterm itself, so the two stay byte-compatible).
   Map<String, Object?> toJson() {
-    final nested = _hasNesting(chapters);
+    final dirs = _hasDirs(chapters);
+    final nested = dirs || _hasNesting(chapters); // format 3 uses the format 2 layout
     return {
-      'format_version': nested ? 2 : 1,
+      'format_version': dirs ? 3 : (nested ? 2 : 1),
       'name': name,
       'author': author,
       'author_info': authorInfo,
@@ -206,17 +225,22 @@ class Meta {
   }
 
   static void _validateKids(List<Node> kids, String path, bool root) {
-    final chapters = <String>{}, files = <String>{};
+    final chapters = <String>{}, folders = <String>{}, files = <String>{};
     for (final n in kids) {
       if (n.isChapter) {
-        final np = nameProblem(n.name);
+        final np = chapterNameProblem(n.name);
         if (np != null) throw ProjectException('chapter: $np');
+        final fp = nameProblem(n.folder);
+        if (fp != null) throw ProjectException('folder of chapter "${n.name}": $fp');
         final p = joinPath(path, n.name);
         if (pathDepth(p) > maxDepth) {
           throw ProjectException('chapter "$p" is nested deeper than $maxDepth levels');
         }
         if (!chapters.add(n.name.toLowerCase())) {
           throw ProjectException('duplicate chapter "$p"');
+        }
+        if (!folders.add(n.folder.toLowerCase())) {
+          throw ProjectException('two chapters in "$path" use the folder "${n.folder}"');
         }
         _validateKids(n.kids, p, false);
         continue;
@@ -248,6 +272,21 @@ class Meta {
   }
 
   bool chapterExists(String path) => kidsOf(path) != null;
+
+  /// The folder path (below the project folder) of the chapter whose names make up
+  /// [path], or null if there is no such chapter. "" is the project folder itself.
+  String? dirPath(String path) {
+    if (path.isEmpty) return '';
+    var cur = chapters;
+    final out = <String>[];
+    for (final seg in path.split('/')) {
+      final i = indexChapter(cur, seg);
+      if (i < 0) return null;
+      out.add(cur[i].folder);
+      cur = cur[i].kids;
+    }
+    return out.join('/');
+  }
 
   /// The chapter holding [ref] and ref's position in it (-1 if missing).
   /// [ref] names a chapter when ref.scene is empty.

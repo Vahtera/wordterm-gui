@@ -554,6 +554,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       title: sub ? 'New sub-chapter' : 'New chapter',
       okLabel: 'Add',
       label: 'Chapter name',
+      validate: chapterNameProblem, // any text except "/"; the folder name is derived
     );
     if (name == null) return;
     _guard(() {
@@ -572,7 +573,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       title: sel.isChapter ? 'Rename chapter' : 'Rename scene',
       initial: _displayName(sel),
       okLabel: 'Rename',
-      validate: sel.isChapter ? null : displayNameProblem, // scene names are only shown, never file names
+      validate: sel.isChapter ? chapterNameProblem : displayNameProblem, // file and folder names are derived
     );
     if (name == null) return;
     _guard(() {

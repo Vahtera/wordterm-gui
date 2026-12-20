@@ -26,8 +26,10 @@ together, rolling back if anything fails. *Save* synchronises the copy back to t
   are not part of the project are never deleted.
 * `Workspace` is the state the UI binds to: the project, the current scene's text (flushed to the working copy
   shortly after typing), dirty tracking, word counts, and the operations.
-* `Project` holds the operations (add/rename/delete/move/step/indent/outdent) and the format rules
-  (names safe on Linux, Windows and macOS, unique names, depth limit 5).
+* `Project` holds the operations (add/rename/delete/move/step/indent/outdent) and the format rules (see
+  [FORMAT.md](FORMAT.md): display names vs file/folder names, unique names, depth limit 5). A chapter is
+  identified by the *names* along its path (`SceneRef.chapter`, "/"-separated); its folder is looked up through the
+  tree (`Meta.dirPath`), because folder names can differ from names.
 
 ## Stores
 

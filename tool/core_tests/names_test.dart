@@ -3,7 +3,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../../lib/core/errors.dart';
 import '../../lib/core/names.dart';
 import '../../lib/core/project.dart';
 
@@ -36,8 +35,16 @@ void main() {
   check(displayNameProblem('a/b\\c:d*e|f<g>h') == null, 'even path characters are fine in a display name');
   check(displayNameProblem('') != null && displayNameProblem('   ') != null, 'empty name refused');
   check(displayNameProblem('two\nlines') != null, 'line break refused');
-  // chapters and project names stay strict (they are folder / file names)
-  check(nameProblem('What?') != null && nameProblem('a/b') != null, 'chapter names stay file-safe');
+  // project names stay strict (they are file names); chapter names are display names with a separate folder
+  check(nameProblem('What?') != null && nameProblem('a/b') != null, 'project names stay file-safe');
+  check(chapterNameProblem('Why? Because: reasons') == null, '? and : allowed in a chapter name');
+  check(chapterNameProblem('a/b') != null, '/ not allowed in a chapter name (it separates names in paths)');
+  check(folderNameFor('Why? Because: reasons') == 'Why Because reasons', 'folder name derived from a chapter name');
+  check(folderNameFor('The end...') == 'The end', 'trailing dots are cut from folder names');
+  check(folderNameFor('???') == 'Chapter' && folderNameFor('NUL') == 'NUL_', 'folder names: empty and reserved');
+  for (final n in ['What?', 'a:b', 'End.', 'CON', '...', 'ä ö?']) {
+    check(nameProblem(folderNameFor(n)) == null, 'folder name of "$n" is always valid');
+  }
 
   // file stems derived from names
   check(fileStemFor('You are a - what?') == 'You are a - what', 'stem drops ?');
@@ -84,13 +91,9 @@ void main() {
   check(kids.contains('Intro'), 'written as a plain string where they do not');
   Project.load('$tmp/p'); // still a valid project
 
-  // chapter names are still checked
-  try {
-    p.addChapter('', -1, 'Why?');
-    check(false, 'chapter name with ? must be refused');
-  } on ProjectException {
-    check(true, 'chapter name with ? is refused');
-  }
+  // chapter names accept ? too: the folder gets a derived name
+  final ch = p.addChapter('', -1, 'Why?');
+  check(ch == 'Why?' && Directory('$tmp/p/Why').existsSync(), 'chapter "Why?" lives in the folder "Why"');
 
   Directory(tmp).deleteSync(recursive: true);
   stdout.writeln('passed: $_pass, failed: $_fail');

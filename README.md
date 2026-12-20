@@ -69,10 +69,11 @@ once you actually nest a chapter, so older Wordterm builds keep working.
 
 Details on Nextcloud: [docs/NEXTCLOUD.md](docs/NEXTCLOUD.md).
 
-**Names.** A *scene's* name is only displayed, so it may contain any printable characters (`What?`,
-`"Quotes"`, ...); the scene's file name is derived from it by dropping the characters file systems do not
-allow, and is stored in the `file` field. A *chapter's* name is also its folder name, so it must be a valid
-folder name on Linux, Windows and macOS (no `/ \ : * ? " < > |`, no trailing dot or space).
+**Names.** Scene and chapter *names* are only displayed, so they can contain any printable characters
+(`What?`, `"Quotes"`, `Why? Because: reasons`; a chapter name just cannot contain `/`). The file or folder name is
+derived by dropping the characters file systems do not allow and stored next to the name (`file` for scenes, `dir`
+for chapters). A project that has a chapter with its own `dir` is saved as format version 3; terminal Wordterm
+must support that version before it can open such a project. See [docs/FORMAT.md](docs/FORMAT.md).
 
 ## Keys
 
@@ -93,6 +94,12 @@ Defaults (the same as Wordterm's; change them in *Settings → Key bindings…* 
 
 Also: `Ctrl+O` open, `Ctrl+N` new project, `F9` reload from disk. On macOS `Cmd` acts as `Ctrl`.
 Bindings changed in the app are stored in the app only; Wordterm's `config.toml` is never modified.
+
+## Versions
+
+`VERSION` holds `x.y.z`. Build with `./build.sh linux` (or `macos`, `apk`, `ios --no-codesign`, ...): you change
+`x` and `y` yourself, and every build of changed source raises `z` by one. `VERSION=1.0.0 ./build.sh apk` sets a
+version explicitly. Details in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Development
 

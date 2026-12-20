@@ -79,3 +79,26 @@ String fileStemFor(String displayName) {
   if (_reserved.contains(s.split('.').first.toLowerCase())) s = '${s}_';
   return s;
 }
+
+/// A chapter's display name: any printable text except "/", which separates
+/// chapter names in paths. (The folder name is a separate, file-safe field.)
+String? chapterNameProblem(String n) {
+  final p = displayNameProblem(n);
+  if (p != null) return p;
+  if (n.contains('/')) return 'a chapter name must not contain "/"';
+  return null;
+}
+
+/// A folder name for a chapter called [displayName]: characters that folder names
+/// cannot contain are dropped, and trailing dots and spaces (not allowed on
+/// Windows) are cut. Never empty, always accepted by [nameProblem].
+String folderNameFor(String displayName) {
+  var s = String.fromCharCodes(
+    displayName.runes.where((r) => r >= 32 && r != 0x7f && !_badChars.contains(String.fromCharCode(r))),
+  ).replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (s.runes.length > 100) s = String.fromCharCodes(s.runes.take(100));
+  s = s.replaceAll(RegExp(r'[. ]+$'), '');
+  if (s.isEmpty) s = 'Chapter';
+  if (_reserved.contains(s.split('.').first.toLowerCase())) s = '${s}_';
+  return s;
+}

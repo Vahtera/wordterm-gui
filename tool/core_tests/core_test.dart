@@ -95,7 +95,7 @@ Future<void> main(List<String> args) async {
   }
 
   // ---- validation ----------------------------------------------------------
-  throwsPE(() => Meta.fromJson({'format_version': 3, 'name': 'x', 'chapters': []}).validate(),
+  throwsPE(() => Meta.fromJson({'format_version': 4, 'name': 'x', 'chapters': []}).validate(),
       'future version rejected', 'unsupported');
   throwsPE(() => Meta.fromJson({'format_version': 1, 'name': 'x', 'chapters': ['loose']}).validate(),
       'scene at project level rejected', 'inside a chapter');
@@ -117,7 +117,7 @@ Future<void> main(List<String> args) async {
     final ch = p.addChapter('Chapter II', -1, 'Sub');
     check(ch == 'Chapter II/Sub' && Directory(nativePath(d, ch)).existsSync(), 'addChapter nested');
     throwsPE(() => p.addChapter('Chapter II', -1, 'sub'), 'duplicate chapter name', 'already exists');
-    throwsPE(() => p.addChapter('', -1, 'a/b'), 'bad chapter name', 'not allowed');
+    throwsPE(() => p.addChapter('', -1, 'a/b'), 'bad chapter name', 'must not contain');
     final s = p.addScene(ch, -1, 'Intro');
     check(File(Project.sceneFile(d, s)).existsSync(), 'addScene creates file');
     // rename a chapter that holds last_opened
