@@ -177,7 +177,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (running != null) await running; // never leave in the middle of a save
     final ws = _ws;
     if (ws == null || !ws.hasUnsavedChanges) return true;
-    if (!context.mounted) return false;
+    if (!mounted) return false;
     final choice = await askUnsaved(context, ws.title);
     switch (choice) {
       case UnsavedChoice.cancel:
@@ -383,7 +383,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       _toast('Saved.');
       return true;
     } on OriginalChangedException {
-      if (!context.mounted) return false;
+      if (!mounted) return false;
       final choice = await askOutsideChange(context);
       switch (choice) {
         case OutsideChoice.cancel:
