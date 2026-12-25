@@ -1,7 +1,7 @@
 name: wordterm_gui
 description: A graphical editor for Wordterm projects.
 publish_to: 'none'
-version: 0.2.0+2000
+version: 0.3.0+3000
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

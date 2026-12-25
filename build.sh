@@ -1,96 +1,155 @@
 #!/usr/bin/env bash
-# Builds Wordterm GUI with a version number.
+# Builds Wordterm GUI with one version source (VERSION) and an optional Fastforge release mode.
 #
-#   ./build.sh linux                 flutter build linux  (also: macos, apk, appbundle, ios --no-codesign, ...)
-#   VERSION=1.0.0 ./build.sh apk     use exactly this version (it is written to the VERSION file)
-#   ./build.sh run -d linux          every other flutter command (run, test, analyze, pub, clean, ...) is passed
-#                                    through unchanged and does not touch the version
+# Usage:
+#   ./build.sh linux
+#       Build the Linux binary with Flutter.
 #
-# The file VERSION holds x.y.z. You change x and y yourself, whenever you decide. A build whose source
-# differs from the last build raises z by one; building the same source again keeps the version. If you
-# edit x or y (or the whole version) in VERSION, the next build uses it exactly as written.
+#   ./build.sh package --platform linux --targets deb,appimage
+#       Build release packages with Fastforge.
 #
-# The version goes into pubspec.yaml (version: x.y.z+N, N = x*1000000 + y*1000 + z, the Android versionCode
-# and iOS build number), into lib/app/version.dart (shown in the About dialog) and into the build via
-# --build-name / --build-number. The last built version and a fingerprint of the source are kept in
-# .version-built. Commit VERSION, .version-built, pubspec.yaml and lib/app/version.dart with the build.
+#   ./build.sh apk
+#       Build an Android APK with Flutter.
+#
+#   ./build.sh run -d linux
+#       Pass other Flutter commands through unchanged; these do not touch the version.
+#
+# VERSION in the project root is the source of truth and contains x.y.z.
+# If VERSION differs from the last successfully built version, use it exactly.
+# Otherwise, a changed source increments z; unchanged source keeps the same version.
+#
+# The effective version is written to pubspec.yaml as x.y.z+N, where
+# N = x*1000000 + y*1000 + z. It is also written to lib/app/version.dart.
+# .version-built stores the last successfully built version and source fingerprint.
+#
+# Commit VERSION, .version-built, pubspec.yaml and lib/app/version.dart with the build.
+
 set -euo pipefail
 cd "$(dirname "$0")"
 export LC_ALL=C
 
-usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
-die() { echo "build.sh: $*" >&2; exit 1; }
+usage() {
+  sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
+}
+
+die() {
+  echo "build.sh: $*" >&2
+  exit 1
+}
+
+BUILD_MODE=flutter
 
 case "${1:-}" in
-  "" | -h | --help) usage; exit 0 ;;
+  "" | -h | --help)
+    usage
+    exit 0
+    ;;
+  package)
+    BUILD_MODE=fastforge
+    shift
+    ;;
   run | test | analyze | pub | clean | doctor | devices | format | fix | create | upgrade | config | gen-l10n)
-    exec flutter "$@" ;;
+    exec flutter "$@"
+    ;;
 esac
 
-valid() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
-sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
+if [[ "$BUILD_MODE" == fastforge ]] && ! command -v fastforge >/dev/null 2>&1; then
+  die "fastforge was not found in PATH"
+fi
 
-# A fingerprint of everything that ends up in the app (not of the version files themselves).
+valid() {
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+}
+
+sha() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum
+  else
+    shasum -a 256
+  fi
+}
+
+# Fingerprint everything that ends up in the app, excluding generated/build files
+# and the version fields managed by this script.
 source_hash() {
   local dirs=() d
-  for d in lib assets android ios macos linux windows web; do [ -d "$d" ] && dirs+=("$d"); done
+  for d in lib assets android ios macos linux windows web; do
+    [[ -d "$d" ]] && dirs+=("$d")
+  done
+
   {
     find "${dirs[@]}" -type f \
       ! -path '*/build/*' ! -path '*/.gradle/*' ! -path '*/Pods/*' ! -path '*/ephemeral/*' ! -path '*/.dart_tool/*' \
       ! -path 'lib/app/version.dart' ! -name local.properties ! -name '*.iml' ! -name .DS_Store \
       ! -name 'GeneratedPluginRegistrant.*' ! -name 'generated_plugin*' ! -name 'Generated.xcconfig' \
       ! -name 'flutter_export_environment.sh' ! -name 'Flutter-Generated.xcconfig' ! -name 'Podfile.lock' |
-      sort | while IFS= read -r f; do printf '%s\0' "$f"; cat "$f"; printf '\0'; done
-    printf 'pubspec.yaml\0'; grep -v '^version:' pubspec.yaml
+      sort | while IFS= read -r f; do
+        printf '%s\0' "$f"
+        cat "$f"
+        printf '\0'
+      done
+    printf 'pubspec.yaml\0'
+    grep -v '^version:' pubspec.yaml
   } | sha | cut -d' ' -f1
 }
 
-[ -f VERSION ] || die "no VERSION file (it holds x.y.z)"
+[[ -f VERSION ]] || die "no VERSION file in the project root (it must contain x.y.z)"
 cur="$(tr -d ' \t\r\n' < VERSION)"
-valid "$cur" || die "VERSION must look like x.y.z (it is '$cur')"
+valid "$cur" || die "VERSION must look like x.y.z (found '$cur')"
+grep -q '^version:' pubspec.yaml || die "pubspec.yaml has no top-level version: entry"
 
 hash="$(source_hash)"
-prev_version=""; prev_hash=""
-if [ -f .version-built ]; then read -r prev_version prev_hash < .version-built || true; fi
-
-if [ -n "${VERSION:-}" ]; then
-  valid "$VERSION" || die "VERSION=$VERSION must look like x.y.z"
-  version="$VERSION"
-elif ! valid "$prev_version"; then
-  version="$cur"                                   # first build: as written
-else
-  IFS=. read -r cx cy cz <<<"$cur"
-  IFS=. read -r px py pz <<<"$prev_version"
-  if [ "$cx.$cy" != "$px.$py" ]; then
-    version="$cur"                                 # x or y edited: take it as written
-  else
-    top=$(( cz > pz ? cz : pz ))
-    if [ "$hash" = "$prev_hash" ]; then
-      version="$cx.$cy.$top"                       # same source: same version
-    else
-      version="$cx.$cy.$((top + 1))"               # changed source: next z
-    fi
-  fi
+prev_version=""
+prev_hash=""
+if [[ -f .version-built ]]; then
+  read -r prev_version prev_hash < .version-built || true
 fi
 
-IFS=. read -r vx vy vz <<<"$version"
-(( vy < 1000 && vz < 1000 )) || die "y and z must be below 1000"
-number=$(( vx * 1000000 + vy * 1000 + vz ))
+if ! valid "$prev_version"; then
+  version="$cur"                         # First build: use VERSION as written.
+elif [[ "$cur" != "$prev_version" ]]; then
+  version="$cur"                         # VERSION was manually changed: use it exactly.
+elif [[ "$hash" == "$prev_hash" ]]; then
+  version="$cur"                         # Same source: keep the version.
+else
+  IFS=. read -r cx cy cz <<< "$cur"
+  version="$cx.$cy.$((10#$cz + 1))"       # Changed source: increment patch.
+fi
 
-# Write the version where the build reads it.
+IFS=. read -r vx vy vz <<< "$version"
+(( 10#$vy < 1000 && 10#$vz < 1000 )) || die "minor and patch components must be below 1000"
+number=$(( 10#$vx * 1000000 + 10#$vy * 1000 + 10#$vz ))
+
+# Write the version where Flutter and Fastforge read it.
 cat > lib/app/version.dart <<EOT
-// Generated by build.sh from the VERSION file; do not edit by hand.
+// Generated by build.sh from VERSION; do not edit by hand.
 const String appVersion = '$version';
 const int appBuildNumber = $number;
 EOT
-awk -v v="$version+$number" '/^version:/ { print "version: " v; next } { print }' pubspec.yaml > pubspec.yaml.tmp
+
+awk -v v="$version+$number" '
+  /^version:/ { print "version: " v; found=1; next }
+  { print }
+  END { if (!found) exit 1 }
+' pubspec.yaml > pubspec.yaml.tmp || {
+  rm -f pubspec.yaml.tmp
+  die "could not update pubspec.yaml"
+}
 mv pubspec.yaml.tmp pubspec.yaml
 
 echo "Wordterm GUI $version (build $number)"
-if [ -z "${DRY_RUN:-}" ]; then
+
+if [[ -n "${DRY_RUN:-}" ]]; then
+  echo "DRY_RUN is set; skipping the build and version bookkeeping."
+  exit 0
+fi
+
+if [[ "$BUILD_MODE" == fastforge ]]; then
+  fastforge package "$@"
+else
   flutter build "$@" --build-name="$version" --build-number="$number"
 fi
 
-# Only after a successful build: remember it.
+# Only after a successful build: remember the version and source fingerprint.
 printf '%s\n' "$version" > VERSION
 printf '%s %s\n' "$version" "$hash" > .version-built
