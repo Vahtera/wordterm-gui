@@ -39,8 +39,16 @@ bool get isMobile => Platform.isAndroid || Platform.isIOS;
 String? get unsupportedReason => null;
 
 /// Asks for a folder: a path on desktop, an opaque folder handle on Android/iOS.
-Future<String?> pickFolder({String? confirmText}) =>
-    isMobile ? SafStore.pickFolder() : getDirectoryPath(confirmButtonText: confirmText);
+Future<String?> pickFolder({
+  String? confirmText,
+  String? initialDirectory,
+}) =>
+    isMobile
+        ? SafStore.pickFolder()
+        : getDirectoryPath(
+            confirmButtonText: confirmText,
+            initialDirectory: initialDirectory,
+          );
 
 /// A folder chosen by the user, as text that can be stored and shown: a path on
 /// desktop, a "saf:..." descriptor (with the folder's name) on Android/iOS.

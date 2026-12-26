@@ -263,17 +263,41 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   }
 
   Future<void> _chooseAndOpen() async {
-    final reason = platform.unsupportedReason;
-    if (reason != null) {
-      _toast(reason);
-      return;
+  final reason = platform.unsupportedReason;
+  if (reason != null) {
+    _toast(reason);
+    return;
+  }
+
+  var initialDirectory = _settings.defaultProjectFolder;
+
+  if (initialDirectory.isEmpty &&
+      platform.isDesktop &&
+      widget.wordtermConfig.defaultSavePath.isNotEmpty) {
+    initialDirectory = widget.wordtermConfig.defaultSavePath;
+  }
+
+  if (initialDirectory.isEmpty) {
+    initialDirectory = _settings.lastProjectParent;
+  }
+
+  if (platform.isDesktop &&
+      initialDirectory.isNotEmpty &&
+      !Directory(initialDirectory).existsSync()) {
+    initialDirectory = '';
+  }
+
+  try {
+    final picked = await platform.pickFolder(
+      confirmText: 'Open project',
+      initialDirectory: initialDirectory.isEmpty ? null : initialDirectory,
+    );
+    if (picked != null) {
+      await _openStore(await platform.storeForPicked(picked));
     }
-    try {
-      final picked = await platform.pickFolder(confirmText: 'Open project');
-      if (picked != null) await _openStore(await platform.storeForPicked(picked));
-    } on ProjectException catch (e) {
-      _toast(e.message);
-    }
+  } on ProjectException catch (e) {
+    _toast(e.message);
+  }
   }
 
   Future<void> _openNextcloud() async {
