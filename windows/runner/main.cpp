@@ -38,6 +38,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  window.Destroy();   // add: tear down Flutter while the window is still intact
   ::CoUninitialize();
   return EXIT_SUCCESS;
 }
