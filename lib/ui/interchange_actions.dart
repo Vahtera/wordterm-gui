@@ -213,9 +213,11 @@ Future<String?> exportProject(
   InterchangeFormat format, {
   String? chapterPath,
   String language = '',
+  String author = '',
 }) async {
   final Uint8List data = format == InterchangeFormat.epub
-      ? exportEpub(project, chapterPath: chapterPath, language: language)
+      ? exportEpub(project,
+          chapterPath: chapterPath, language: language, fallbackAuthor: author)
       : utf8.encode(exportMarkdown(project, chapterPath: chapterPath));
   final ext = format.extensions.first;
   final title = chapterPath?.split('/').last ?? project.meta.name;

@@ -573,6 +573,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         format,
         chapterPath: chapter ? _selected?.chapter : null,
         language: widget.wordtermConfig.language,
+        author: _settings.authorName.isNotEmpty
+            ? _settings.authorName
+            : widget.wordtermConfig.authorName,
       );
       if (path != null) _toast('Exported to $path');
     } catch (e) {

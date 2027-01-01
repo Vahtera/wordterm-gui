@@ -55,6 +55,11 @@ void main() {
     expect(exportEpub(p, chapterPath: sub), isNotEmpty);
   });
 
+  test('ePub author falls back when the project has none', () {
+    final p = Project.create('${tmp.path}/N', 'N', '', '');
+    expect(readEpub(exportEpub(p, fallbackAuthor: 'Anna')).author, 'Anna');
+  });
+
   test('EPUB 2 from another program', () {
     final files = {
       'META-INF/container.xml':

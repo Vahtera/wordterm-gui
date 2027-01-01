@@ -96,8 +96,9 @@ String _uuid(String seed) {
 }
 
 /// The whole project, or the chapter at [chapterPath], as a book. [language]
-/// is a tag such as "en" or "fi" ('' = undetermined).
-Uint8List exportEpub(Project p, {String? chapterPath, String language = ''}) {
+/// is a tag such as "en" or "fi" ('' = undetermined). [fallbackAuthor] is used
+/// when the project names no author.
+Uint8List exportEpub(Project p, {String? chapterPath, String language = '', String fallbackAuthor = ''}) {
   var title = p.meta.name;
   var nodes = p.meta.chapters;
   var parent = '';
@@ -112,7 +113,7 @@ Uint8List exportEpub(Project p, {String? chapterPath, String language = ''}) {
     throw const ProjectException('nothing to export: the project has no chapters');
   }
   final lang = _xml(language.isEmpty ? 'und' : language);
-  final author = p.meta.author;
+  final author = p.meta.author.trim().isEmpty ? fallbackAuthor.trim() : p.meta.author.trim();
 
   var section = 0;
   _Toc write(StringBuffer out, String file, Node n, String path, int level) {
