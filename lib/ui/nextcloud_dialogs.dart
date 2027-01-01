@@ -13,7 +13,10 @@ import '../settings/app_settings.dart';
 /// The server and user name are remembered, and so is the password (in the
 /// secure storage), so normally the sign-in form is skipped and the folder
 /// browser opens right away. "Change account…" in the browser goes back to the form.
-Future<NextcloudStore?> openFromNextcloud(BuildContext context, AppSettings settings) async {
+/// With [chooseParent] the chosen folder is where a new project will go (the
+/// top folder is allowed then).
+Future<NextcloudStore?> openFromNextcloud(BuildContext context, AppSettings settings,
+    {bool chooseParent = false}) async {
   DavAccount? account;
   String? password;
   if (settings.davServer.isNotEmpty && settings.davUser.isNotEmpty) {
@@ -56,7 +59,7 @@ Future<NextcloudStore?> openFromNextcloud(BuildContext context, AppSettings sett
     final start = settings.davLastFolder.split('/').where((e) => e.isNotEmpty).toList();
     final result = await showDialog<_BrowseResult>(
       context: context,
-      builder: (_) => _FolderBrowser(store: root, startPath: start),
+      builder: (_) => _FolderBrowser(store: root, startPath: start, chooseParent: chooseParent),
     );
     if (result == null) return null;
     if (result.changeAccount) {
@@ -65,7 +68,8 @@ Future<NextcloudStore?> openFromNextcloud(BuildContext context, AppSettings sett
       continue;
     }
     final path = result.path!;
-    await settings.setDavLastFolder(path.sublist(0, path.length - 1).join('/'));
+    await settings.setDavLastFolder(
+        (chooseParent ? path : path.sublist(0, path.length - 1)).join('/'));
     return NextcloudStore(
       account: account,
       path: path,
@@ -232,7 +236,9 @@ class _ConnectDialogState extends State<_ConnectDialog> {
 
 /// Browse the account's folders and pick the project folder.
 class _FolderBrowser extends StatefulWidget {
-  const _FolderBrowser({required this.store, this.startPath = const []});
+  const _FolderBrowser(
+      {required this.store, this.startPath = const [], this.chooseParent = false});
+  final bool chooseParent;
   final NextcloudStore store;
   final List<String> startPath;
 
@@ -293,7 +299,7 @@ class _FolderBrowserState extends State<_FolderBrowser> {
     final looksLikeProject = items != null && items.any((e) => !e.isDir && e.name.toLowerCase().endsWith('.json'));
 
     return AlertDialog(
-      title: Text('Choose the project folder\n${widget.store.account.user} @ ${Uri.tryParse(widget.store.account.server)?.host ?? widget.store.account.server}',
+      title: Text('${widget.chooseParent ? 'Create the project in' : 'Choose the project folder'}\n${widget.store.account.user} @ ${Uri.tryParse(widget.store.account.server)?.host ?? widget.store.account.server}',
           style: theme.textTheme.titleMedium),
       content: SizedBox(
         width: 480,
@@ -358,10 +364,10 @@ class _FolderBrowserState extends State<_FolderBrowser> {
         ),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
-          onPressed: (_path.isEmpty || _items == null)
+          onPressed: ((_path.isEmpty && !widget.chooseParent) || _items == null)
               ? null
               : () => Navigator.of(context).pop(_BrowseResult.folder(List<String>.of(_path))),
-          child: const Text('Open this folder'),
+          child: Text(widget.chooseParent ? 'Create here' : 'Open this folder'),
         ),
       ],
     );

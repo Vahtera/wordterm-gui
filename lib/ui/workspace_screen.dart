@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/chords.dart';
+import '../app/http_dav_transport.dart';
+import '../app/nextcloud.dart';
 import '../app/keymap.dart';
 import '../app/platform.dart' as platform;
 import '../app/tree_rows.dart';
@@ -21,6 +23,7 @@ import '../settings/wordterm_config.dart';
 import 'about_dialog.dart' as about;
 import 'dialogs.dart';
 import 'editor_pane.dart';
+import 'interchange_actions.dart';
 import 'key_bindings_dialog.dart';
 import 'key_utils.dart';
 import 'nextcloud_dialogs.dart';
@@ -477,6 +480,104 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   Future<void> _quit() async {
     if (!await _confirmLeave()) return;
     await ServicesBinding.instance.exitApplication(AppExitType.required);
+  }
+
+  // ---------------------------------------------------------------- import / export
+
+  Future<void> _import(InterchangeFormat format) async {
+    final cfg = widget.wordtermConfig;
+    final author = _settings.authorName.isNotEmpty ? _settings.authorName : cfg.authorName;
+    if (platform.isMobile) return _importMobile(format, author);
+    var parent = _settings.defaultProjectFolder;
+    if (parent.isEmpty) parent = cfg.defaultSavePath;
+    if (parent.isEmpty) parent = _settings.lastProjectParent;
+    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '';
+    if (parent == '~' || parent.startsWith('~/')) parent = '$home${parent.substring(1)}';
+    try {
+      final dir = await importProject(
+        context,
+        format,
+        parent: parent,
+        author: author,
+      );
+      if (dir != null && mounted) {
+        _toast('Imported into $dir');
+        await _openStore(DirStore(dir));
+      }
+    } catch (e) {
+      _toast('Import failed: $e');
+    }
+  }
+
+  Future<void> _importMobile(InterchangeFormat format, String author) async {
+    try {
+      final store = await importToStore(
+        context,
+        format,
+        author: author,
+        chooseDestination: _chooseImportDestination,
+      );
+      if (store != null && mounted) await _openStore(store);
+    } catch (e) {
+      _toast('Import failed: $e');
+    }
+  }
+
+  /// Nextcloud or a folder in the Files app; returns how to create a project there.
+  Future<Future<ProjectStore> Function(String name)?> _chooseImportDestination() async {
+    if (!mounted) return null;
+    final cloud = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Create the project where?'),
+        children: [
+          SimpleDialogOption(
+              onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Nextcloud…')),
+          SimpleDialogOption(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('A folder in Files…')),
+        ],
+      ),
+    );
+    if (cloud == null || !mounted) return null;
+    if (!cloud) {
+      final parent = await platform.pickFolderDescriptor(confirmText: 'Choose');
+      if (parent == null) return null;
+      return (name) => platform.createProjectFolder(parent, name);
+    }
+    final parent = await openFromNextcloud(context, _settings, chooseParent: true);
+    if (parent == null) return null;
+    return (name) async {
+      final existing = await parent.children(parent.path);
+      if (existing.any((e) => e.name.toLowerCase() == name.toLowerCase())) {
+        throw ProjectException('"$name" already exists there; not overwriting.');
+      }
+      await parent.mkdir(name);
+      return NextcloudStore(
+        account: parent.account,
+        path: [...parent.path, name],
+        password: parent.password,
+        transport: HttpDavTransport(),
+      );
+    };
+  }
+
+  Future<void> _export(InterchangeFormat format, {bool chapter = false}) async {
+    final ws = _ws;
+    if (ws == null) return;
+    try {
+      ws.flush(); // the export includes what has not been saved yet
+      final path = await exportProject(
+        context,
+        ws.project,
+        format,
+        chapterPath: chapter ? _selected?.chapter : null,
+        language: widget.wordtermConfig.language,
+      );
+      if (path != null) _toast('Exported to $path');
+    } catch (e) {
+      _toast('Export failed: $e');
+    }
   }
 
   // ---------------------------------------------------------------- tree operations
@@ -965,6 +1066,26 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       ],
                 child: const Text('Open recent'),
               ),
+              if (platform.isDesktop || Platform.isIOS) ...[
+                const Divider(height: 1),
+                SubmenuButton(
+                  menuChildren: [
+                    for (final f in InterchangeFormat.values)
+                      _item('${f.label}…', () => unawaited(_import(f))),
+                  ],
+                  child: const Text('Import'),
+                ),
+                SubmenuButton(
+                  menuChildren: [
+                    for (final f in InterchangeFormat.values) ...[
+                      _item('Project as ${f.label}…', open ? () => unawaited(_export(f)) : null),
+                      _item('Selected chapter as ${f.label}…',
+                          hasSel ? () => unawaited(_export(f, chapter: true)) : null),
+                    ],
+                  ],
+                  child: const Text('Export'),
+                ),
+              ],
               const Divider(height: 1),
               _item('Save', open ? () => unawaited(_requestSave()) : null, hint: _hint('save')),
               _item('Reload from disk', open ? () => unawaited(_reload()) : null, hint: 'f9'),

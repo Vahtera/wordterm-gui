@@ -89,6 +89,16 @@ class SafStore implements ProjectStore {
     }
   }
 
+  /// iOS only: "Save to Files" for a finished document. Returns the saved
+  /// file's name, or null if cancelled.
+  static Future<String?> exportFile(String name, Uint8List data) async {
+    try {
+      return await _channel.invokeMethod<String>('exportFile', {'name': name, 'data': data});
+    } on PlatformException catch (e) {
+      throw ProjectException(e.message ?? 'Could not save the file.');
+    }
+  }
+
   /// Creates the folder [name] inside [parent] and returns a store for it.
   /// Refuses if it already exists.
   static Future<SafStore> createChild(SafStore parent, String name) async {

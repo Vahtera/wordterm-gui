@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var pickResult: FlutterResult?
+  private var exportResult: FlutterResult?
 
   // File Provider folders (iCloud, Nextcloud, ...) can be slow: never block the UI thread.
   private let queue = DispatchQueue(label: "wordterm.folder-store", qos: .userInitiated)
@@ -42,6 +43,10 @@ import UniformTypeIdentifiers
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     if call.method == "pickProjectFolder" {
       pickProjectFolder(result)
+      return
+    }
+    if call.method == "exportFile" {
+      exportFile(call, result: result)
       return
     }
     queue.async { [weak self] in
@@ -140,16 +145,11 @@ import UniformTypeIdentifiers
   // MARK: - Folder picker
 
   private func pickProjectFolder(_ result: @escaping FlutterResult) {
-    guard pickResult == nil else {
+    guard pickResult == nil, exportResult == nil else {
       result(FlutterError(code: "picker_busy", message: "A folder picker is already open.", details: nil))
       return
     }
-    guard let window = UIApplication.shared.connectedScenes
-      .compactMap({ $0 as? UIWindowScene })
-      .flatMap({ $0.windows })
-      .first(where: { $0.isKeyWindow }),
-      let presenter = window.rootViewController
-    else {
+    guard let top = topViewController() else {
       result(FlutterError(code: "no_window", message: "No window is available.", details: nil))
       return
     }
@@ -157,8 +157,41 @@ import UniformTypeIdentifiers
     let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
     picker.allowsMultipleSelection = false
     picker.delegate = self
-    var top = presenter
-    while let next = top.presentedViewController { top = next }
+    top.present(picker, animated: true)
+  }
+
+  private func topViewController() -> UIViewController? {
+    var top = UIApplication.shared.connectedScenes
+      .compactMap({ $0 as? UIWindowScene })
+      .flatMap({ $0.windows })
+      .first(where: { $0.isKeyWindow })?
+      .rootViewController
+    while let next = top?.presentedViewController { top = next }
+    return top
+  }
+
+  // MARK: - Export ("Save to Files")
+
+  private func exportFile(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func fail(_ message: String) {
+      result(FlutterError(code: "saf_error", message: message, details: nil))
+    }
+    guard pickResult == nil, exportResult == nil else { return fail("A file dialog is already open.") }
+    guard let args = call.arguments as? [String: Any],
+      let name = args["name"] as? String,
+      let data = (args["data"] as? FlutterStandardTypedData)?.data
+    else { return fail("Missing file.") }
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent((name as NSString).lastPathComponent)
+    do {
+      try data.write(to: url, options: .atomic)
+    } catch {
+      return fail(describe(error))
+    }
+    guard let top = topViewController() else { return fail("No window is available.") }
+    exportResult = result
+    let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+    picker.delegate = self
     top.present(picker, animated: true)
   }
 
@@ -300,6 +333,11 @@ import UniformTypeIdentifiers
 
 extension AppDelegate: UIDocumentPickerDelegate {
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    if let done = exportResult {
+      exportResult = nil
+      done(urls.first?.lastPathComponent)
+      return
+    }
     let result = pickResult
     pickResult = nil
     guard let url = urls.first else {
@@ -331,6 +369,8 @@ extension AppDelegate: UIDocumentPickerDelegate {
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
     pickResult?(nil)
     pickResult = nil
+    exportResult?(nil)
+    exportResult = nil
   }
 }
 

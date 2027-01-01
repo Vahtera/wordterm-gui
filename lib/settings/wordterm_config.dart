@@ -12,6 +12,7 @@ class WordtermConfig {
   const WordtermConfig({
     this.authorName = '',
     this.defaultSavePath = '',
+    this.language = 'en',
     this.themeId = 'default',
     this.keys = defaultWordtermKeys,
     this.themeOverrides = const {},
@@ -22,6 +23,9 @@ class WordtermConfig {
   final String authorName;
   final String defaultSavePath;
   final String themeId;
+
+  /// Language of exported ePubs.
+  final String language;
   final Map<String, String> keys;
   final Map<String, Map<String, String>> themeOverrides;
   final String? themeConfText;
@@ -71,6 +75,7 @@ class WordtermConfig {
     return WordtermConfig(
       authorName: config.authorName,
       defaultSavePath: config.defaultSavePath,
+      language: config.language,
       themeId: config.themeId,
       keys: config.keys,
       themeOverrides: config.themeOverrides,
@@ -101,6 +106,7 @@ class WordtermConfig {
       defaultSavePath: document['default_save_path'] is String
           ? document['default_save_path'] as String
           : '',
+      language: document['language'] is String ? document['language'] as String : 'en',
       themeId: document['theme'] is String
           ? (document['theme'] as String).toLowerCase()
           : 'default',

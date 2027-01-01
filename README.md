@@ -128,3 +128,10 @@ GNU General Public License v3.0, see [LICENSE](LICENSE).
 
 The bundled fonts (Literata, Lora, EB Garamond, Atkinson Hyperlegible, Courier Prime, JetBrains Mono) are
 licensed under the SIL Open Font License 1.1; see [assets/fonts/README.md](assets/fonts/README.md).
+
+## Import and export (desktop)
+
+**File > Import** makes a new project from a Markdown file (`#` project, `##` chapter, `###` scene) or an ePub
+without DRM. **File > Export** writes the project, or the selected chapter, as Markdown or ePub. Both follow
+terminal Wordterm. The ePub language comes from `language` in Wordterm's `config.toml` (default `en`).
+Scrivener import is only in the terminal app.
